@@ -361,17 +361,17 @@
   function chPatterns(el) {
     const dot = (on, cls) => `<span class="pdt ${on ? 'on ' + cls : ''}">${on ? '●' : '·'}</span>`;
     const P = T.data.patterns, N = AX.N;
-    const rowHtml = (p, mine) => {
+    const rowHtml = (p, mine, lv) => {   // lv: the selected level's tier / decision cells (Validate level tabs)
       const k = p.k;
       return `<button class="pr ${p.rare ? 'rare' : ''}" role="row" data-p="${p.id}" aria-expanded="false" title="${esc(patSentence(k))}"><span class="pid">${p.id}</span><span class="pc c-${k.contact}">${CONTACT[k.contact][1]} <small>${esc(CONTACT[k.contact][0])}</small></span>
         ${dot(k.src.includes('P'), 'obs')}${dot(k.src.includes('G'), 'inf')}<span class="pn n-${k.name}">${k.src.includes('N') ? '● unique' : esc(NAME[k.name])}</span>
         <span class="pdt ${k.rej ? 'on rej' : ''}">${k.rej ? '✕' : '·'}</span><span class="pst">${esc(k.status)}</span>
         <span class="pdepth">${['c', 's', 'a'].map((x, j) => `<i class="${k.depth.length > j && k.depth !== '-' ? 'on' : ''}">${'CSA'[j]}</i>`).join('')}</span>
-        <span class="ptier t-${k.tier}">${k.tier}</span><span class="pdec ${DEC(k.outcome)}">${esc(k.outcome)}${mine || ''}</span>
+        ${lv ? lv.tier : `<span class="ptier t-${k.tier}">${k.tier}</span>`}<span class="pdec-w">${lv ? lv.dec : `<span class="pdec ${DEC(k.outcome)}">${esc(k.outcome)}</span>`}${mine || ''}</span>
         <span class="preach">${({ full: 'ad', cas: 'ad set', camp: 'campaign', none: '—' })[k.reach]}</span>
         <span class="pn2"><span class="pbar"><i style="width:${Math.max(1.5, 100 * p.n / P[0].n).toFixed(1)}%"></i></span><b>${AX.n(p.n)}</b><small>${AX.pct(p.n, N)}</small></span><span class="pw">${p.won || ''}</span></button>`;
     };
-    el.innerHTML = `<p class="ch-sub">The 24 evidence combinations that cover ${AX.pct(P.slice(0, 24).reduce((a, p) => a + p.n, 0), N)} of deals. Open one to see why it matters, the filters for your original Google Sheets, real example deals, the notebook's reasoning, and to record your own decision.</p><div class="val-combos"></div>`;
+    el.innerHTML = `<p class="ch-sub">The 24 evidence combinations that cover ${AX.pct(P.slice(0, 24).reduce((a, p) => a + p.n, 0), N)} of deals. Pick a level (Campaign, Ad set, Ad or all three) and open a combination: why it matters, Filter by values for your original worksheets, real example deals, the notebook's reasoning per level, and your own decision per level.</p><div class="val-combos"></div>`;
     T.VAL.render(el.querySelector('.val-combos'), { rowHtml, open: st.valOpen });
   }
 
