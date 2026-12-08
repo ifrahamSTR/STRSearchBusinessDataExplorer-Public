@@ -82,6 +82,7 @@
   const allPols = () => Object.fromEntries(M.P.filter(changed).map(p => [p.id, polOf(p)]));
 
   /* ================================================================ helpers */
+  const TABBOOK = { Pipedrive_Deals: 'pd', GHL_Contacts: 'ghl', Campaigns: 'meta', Ad_Sets: 'meta', Ads: 'meta' };
   const bookT = k => (T.data.books.find(b => b.k === k) || {}).title || k;
   const link = (book, sheet, label) => { const u = TS() && TS().url ? TS().url(book, sheet) : null; return u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(label)} ↗</a>` : esc(label); };
   const hasKey = () => !!(TS() && TS().key);
@@ -136,15 +137,18 @@
     const R = V().p[p.id]; if (!R) return '';
     const fn = R.funnel;
     const steps = R.steps.map((s, si) => {
-      const head = `<tr class="vstep"><td colspan="5"><b>Step ${si + 1} · ${si === 0 ? 'Pipedrive: find the population' : si === 1 ? 'GHL: check each deal\'s contact' : 'Meta: confirm the candidate'}</b>${si < 2 ? ` <span class="muted small">→ ${n(s.left)} deals left${si === 1 ? ' after joining on e-mail' : ''}</span>` : ''}</td></tr>`;
-      let lastOr = null;
-      const rows = s.rows.map(r => {
-        const book = s.book === 'meta' ? 'meta' : s.book, sheet = r.t;
-        const orTag = r.or && r.or === lastOr ? '<span class="vor">OR</span> ' : ''; lastOr = r.or;
+      const head = `<tr class="vstep"><td colspan="5"><b>Step ${si + 1} · ${si === 0 ? 'Pipedrive: find the population' : si === 1 ? 'GHL: check each deal\'s contact' : 'Meta: confirm the candidate (by hand)'}</b>${si === 0 ? ` <span class="muted small">→ these filters return ${n(s.left)} rows (all within the 4,428)</span>` : si === 1 ? ` <span class="muted small">→ ${n(s.left)} of them pass the required and OR filters (contact matched by e-mail)</span>` : ''}</td></tr>`;
+      const KT = { req: ['Required', 'req'], or: ['OR', 'or'], opt: ['Optional · subset', 'opt'], man: ['By hand', 'man'] };
+      const rows = s.rows.map((r, i) => {
+        const book = TABBOOK[r.t] || s.book, sheet = r.t, kt = KT[r.k] || KT.man;
         const vals = r.v.length > 1 && r.vc ? `<details class="vvals"><summary>${r.v.length} values · ${esc(r.v[0])} <span class="muted">(${n(r.vc[0])})</span>…</summary><ul>${r.v.map((v, i) => `<li>${tok(v)} <span class="muted">(${n(r.vc[i])})</span></li>`).join('')}</ul><button class="btn sm" data-copy="${esc(r.v.join('\n'))}">Copy values</button></details>`
           : r.v.map(v => v.startsWith('=') ? `<code class="vf">${esc(v)}</code> <button class="btn sm" data-copy="${esc(v)}">Copy</button>` : `<code>${tok(v)}</code>`).join(' ');
-        return `<tr><td>${esc(bookT(book).replace(/ - Dec 6 2026$/, ''))}</td><td>${link(book, sheet, sheet)}</td><td><b>${esc(r.c)}</b> <span class="gs-L">${r.L}</span></td><td>${orTag}${esc(r.f)}</td>
-          <td>${vals || '<span class="muted">—</span>'}${r.n != null && r.or ? ` <span class="muted small">(${n(r.n)} of ${n(p.n)})</span>` : ''}${r.note ? `<div class="muted small">${tok(r.note)}</div>` : ''}</td></tr>`;
+        const cnt = r.n != null ? ` <span class="vcnt ${r.k}" title="Members of ${p.id} this row holds for">${n(r.n)} of ${n(p.n)}</span>` : '';
+        const nx = s.rows[i + 1], orEnd = r.or && r.k === 'or' && (!nx || nx.or !== r.or);
+        const orf = orEnd ? (s.rows.find(x => x.or === r.or && x.orf) || {}).orf : null;
+        return `<tr><td>${esc(bookT(book).replace(/ - Dec 6 2026$/, ''))}</td><td>${link(book, sheet, sheet)}</td><td><b>${esc(r.c)}</b> <span class="gs-L">${r.L}</span></td><td><span class="vkt ${kt[1]}">${kt[0]}</span> ${esc(r.f)}</td>
+          <td>${vals || '<span class="muted">—</span>'}${cnt}${r.note ? `<div class="muted small">${tok(r.note)}</div>` : ''}</td></tr>` +
+          (orf ? `<tr class="vorf"><td colspan="3" class="small">Sheets joins column filters with AND, so apply the OR rows above as <b>one</b> filter (on any free column):</td><td><span class="vkt req">Required</span> Custom formula is</td><td><code class="vf">${esc(orf)}</code> <button class="btn sm" data-copy="${esc(orf)}">Copy</button> <span class="vcnt req">${n(p.n)} of ${n(p.n)}</span></td></tr>` : '');
       }).join('');
       return head + rows + (s.carry ? `<tr class="vcarry"><td colspan="5">↳ ${esc(s.carry)}</td></tr>` : '');
     }).join('');
@@ -154,9 +158,9 @@
       date: 'Compare the candidate\'s <b>created_time</b> with the deal date: at least one candidate was created after the deal.',
       reused: 'The campaign name matches several Campaigns rows, so the name alone cannot choose one.',
     };
-    const fun = [['Paid-Meta deals', N], ['Pipedrive filters', fn[0]], ['+ GHL conditions', fn[1]], [p.id, fn[2]]];
+    const fun = [['Paid-Meta deals', N], ['Pipedrive filters', fn[0]], ['+ GHL filters', fn[1]], [p.id, fn[2]]];
     return `<div class="vsec"><h4>2 · Filters in your original Google Sheets</h4>
-      <p class="small muted">Apply step 1 to find the population, then follow single deals through steps 2–3 (a filter cannot join two workbooks). Use <i>Data → Create a filter view</i> so the source sheets stay unchanged. ${hasKey() ? '' : 'Load your private key to turn the worksheet names into links.'}</p>
+      <p class="small muted">Apply step 1 to find the population, then follow single deals through steps 2–3 (a filter cannot join two workbooks). Use <i>Data → Create a filter view</i> so the source sheets stay unchanged. <b>Required</b>: every member passes · <b>OR</b>: every member passes at least one · <b>Optional</b>: narrows to a subset only · <b>By hand</b>: compare per record. Counts = members of this combination the row holds for. ${hasKey() ? '' : 'Load your private key to turn the worksheet names into links.'}</p>
       <div class="vscroll"><table class="vtbl"><thead><tr><th>Workbook</th><th>Worksheet</th><th>Column (letter)</th><th>Filter condition</th><th>Exact filter values</th></tr></thead><tbody>${steps}</tbody></table></div>
       <div class="vgrid2"><div><div class="small"><b>How far the filters get</b></div>${fun.map(([t, v]) => `<div class="vfun"><span>${esc(t)}</span>${bar([['b-H', v, t]], N)}<b>${n(v)}</b></div>`).join('')}</div>
       <div class="small">${R.others.length ? `<b>Still mixed in after the filters</b> (separate them by hand):<ul class="vul">${R.others.map(([id, c, diff]) => `<li><b>${id}</b> · ${n(c)} deals: differs in ${diff.length ? diff.map(esc).join(', ') : 'child-field decisions only'}</li>`).join('')}</ul>` : '<b>The filters isolate this combination exactly.</b>'}

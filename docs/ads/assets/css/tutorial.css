@@ -620,6 +620,11 @@
 .vtbl .up { color: var(--status-good-ink); } .vtbl .down { color: var(--status-critical-ink); }
 .vstep td { background: var(--surface-sunken); font-size: .78rem; color: var(--ink-strong); }
 .vcarry td { font-size: .74rem; color: var(--ink-2); font-style: italic; }
+.vkt { display: inline-block; font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; border-radius: 3px; padding: 0 .25rem; margin-right: .15rem; border: 1px solid currentColor; white-space: nowrap; }
+.vkt.req { color: var(--ink-strong); } .vkt.or { color: var(--accent); } .vkt.opt { color: var(--status-warning-ink); } .vkt.man { color: var(--ink-muted); border-style: dashed; }
+.vcnt { font-size: .7rem; font-variant-numeric: tabular-nums; color: var(--ink-muted); white-space: nowrap; margin-left: .25rem; }
+.vcnt.opt { color: var(--status-warning-ink); font-weight: 600; }
+.vorf td { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
 .vor { font-family: var(--mono); font-size: .64rem; font-weight: 700; color: var(--accent); border: 1px solid currentColor; border-radius: 3px; padding: 0 .2rem; margin-right: .2rem; }
 .vscroll { overflow-x: auto; margin-bottom: .5rem; }
 .vvals summary { cursor: pointer; }
