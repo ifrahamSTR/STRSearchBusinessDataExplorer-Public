@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>STRSearch Ads Data Explorer</title>
+  <meta name="description" content="An interactive account of the Meta Ads attribution investigation: how Pipedrive deals, GHL contacts and Meta campaign objects connect, where the trail breaks, and what each reconstruction scenario recovers.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="assets/img/strsearch-logo.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="assets/css/ads.css">
+  <script>
+    try { var t = localStorage.getItem('sx-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
+</head>
+<body>
+  <a class="visually-hidden" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="#overview" aria-label="Ads Data Explorer: back to top"><img src="assets/img/strsearch-logo.webp" alt="STR Search" width="104" height="30"></a>
+      <nav class="site-switch" aria-label="Explorer">
+        <a href="../" title="Business Data Explorer: Pipedrive + Jira">Business</a>
+        <a href="./" aria-current="page" title="Ads Data Explorer: Meta attribution">Ads</a>
+      </nav>
+      <nav class="site-nav" aria-label="Sections">
+        <a href="#overview">Overview</a>
+        <a href="#systems">Systems</a>
+        <a href="#journey">Journey</a>
+        <a href="#connections">Connections</a>
+        <a href="#simulator">Simulator</a>
+        <a href="#findings">Findings</a>
+        <a href="#roadmap">Roadmap</a>
+        <a href="#method">Method</a>
+      </nav>
+      <span class="asof" id="asof"></span>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark mode" title="Toggle light / dark">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 12.2A7 7 0 017.8 3.5a7 7 0 108.7 8.7z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="overview"><div class="container" id="overview-root"><p class="muted">Loading…</p></div></section>
+    <section class="alt" id="systems"><div class="container" id="systems-root"></div></section>
+    <section id="journey"><div class="container" id="journey-root"></div></section>
+    <section class="alt" id="connections"><div class="container" id="connections-root"></div></section>
+    <section id="simulator"><div class="container" id="simulator-root" style="max-width:1400px"></div></section>
+    <section class="alt" id="findings"><div class="container" id="findings-root"></div></section>
+    <section id="roadmap"><div class="container" id="roadmap-root"></div></section>
+    <section class="alt" id="method"><div class="container" id="method-root"></div></section>
+  </main>
+  <footer class="site-footer"><div class="container" id="footer-root"></div></footer>
+
+  <script src="assets/vendor/echarts-5.5.0.min.js"></script>
+  <script src="data/ads-data.js"></script>
+  <script src="assets/js/core.js"></script>
+  <script src="assets/js/model.js"></script>
+  <script src="assets/js/inspector.js"></script>
+  <script src="assets/js/sec-overview.js"></script>
+  <script src="assets/js/sec-systems.js"></script>
+  <script src="assets/js/sec-journey.js"></script>
+  <script src="assets/js/sec-connections.js"></script>
+  <script src="assets/js/sec-simulator.js"></script>
+  <script src="assets/js/sec-findings.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
