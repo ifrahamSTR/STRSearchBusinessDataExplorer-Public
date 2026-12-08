@@ -10,11 +10,11 @@
   const CH = [
     { k: 'learn', t: 'Learn', s: 'The data, then the method, step by step' },
     { k: 'reproduce', t: 'Reproduce', s: 'Filter the original sheets yourself' },
-    { k: 'validate', t: 'Validate', s: '10 cases · every combination · the figures' },
+    { k: 'validate', t: 'Validate', s: 'P01–P24: evidence, filters, examples, your call' },
     { k: 'experiment', t: 'Experiment', s: 'Change a rule, see which deals move' },
     { k: 'decide', t: 'Decide', s: 'What to recommend, investigate, improve' },
   ];
-  const st = { open: false, loaded: false, mode: 'guided', ch: 0, seen: new Set([0]), learn: 'data', val: 'cases', go: null };
+  const st = { open: false, loaded: false, mode: 'guided', ch: 0, seen: new Set([0]), learn: 'data', val: 'patterns', go: null };
 
   /* ---------------------------------------------------------------- banner (always rendered) */
   AX.renderTutorial = function () {
@@ -48,7 +48,7 @@
     const go = () => { body.hidden = false; build(); document.getElementById('tutorial').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     if (st.loaded) return go();
     document.getElementById('tutLoad').textContent = 'Loading the tutorial…';
-    loadScripts(['data/tutorial-data.js', 'assets/js/tut-engine.js', 'assets/js/tut-viewer.js', 'assets/js/tut-sheets.js', 'data/tutorial-gsrepro.js', 'assets/js/tut-gsrepro.js']).then(() => {
+    loadScripts(['data/tutorial-data.js', 'assets/js/tut-engine.js', 'assets/js/tut-viewer.js', 'assets/js/tut-sheets.js', 'data/tutorial-validate.js', 'assets/js/tut-validate.js']).then(() => {
       T.data = window.ADS_TUT;
       T.E = window.ADS_TUT_ENGINE(D.refs, T.data.ts);
       T.TS.byId = Object.fromEntries(T.data.recipes.map(r => [r.id, r]));
@@ -356,92 +356,24 @@
     const src = k.src === '-' ? 'no campaign evidence' : k.src.split('').map(x => ({ P: 'a Pipedrive ID', G: 'a GHL ID', N: 'a unique name' })[x]).join(' + ');
     return `${CONTACT[k.contact][0]}; campaign from ${src}${k.name === 'reused' ? ' (the deal\'s campaign name is reused by several campaigns)' : k.name === 'unmapped' ? ' (the campaign name maps to nothing)' : ''}${k.rej ? '; a candidate was created after the deal' : ''} → ${k.status}; tier ${k.tier}; campaign ${k.outcome.toLowerCase()}${k.reach !== 'none' && k.reach !== 'camp' ? `, proposed down to ${k.reach === 'full' ? 'the ad' : 'the ad set'}` : ''}.`;
   }
+  T.patSentence = patSentence;
+  /* Validate → Combinations P01–P24 (tut-validate.js): one row per combination, its analysis directly underneath */
   function chPatterns(el) {
-    const P = T.data.patterns, X = T.data.exceptions, N = AX.N;
-    const main = P.filter(p => !p.rare), rare = P.filter(p => p.rare);
-    const cov = main.reduce((a, p) => a + p.n, 0), covR = rare.reduce((a, p) => a + p.n, 0), covX = X.reduce((a, p) => a + p.n, 0);
-    const caseCov = new Set(T.data.cases.map(c => c.pat));
-    const caseN = P.concat(X).filter(p => caseCov.has(p.id)).reduce((a, p) => a + p.n, 0);
-    const filt = { contact: 'all', outcome: 'all', src: new Set(), rej: false };
-    el.innerHTML = `<p class="ch-sub">Each deal was profiled on the evidence it had (contact, timing, sources, name, dates) and the path it took (status, depth, tier, decision). Of all theoretical combinations, <b>${T.data.observed}</b> occur in the data. Select one to see its frequency, reasoning and filter recipe, and replay a real example.</p>` +
-      `<div class="card tcard"><div class="covbar" role="img" aria-label="Coverage">
-          <span class="cv main" style="width:${(100 * cov / N).toFixed(2)}%" title="${main.length} main patterns"></span><span class="cv rare" style="width:${(100 * covR / N).toFixed(2)}%" title="rare decision branches"></span><span class="cv exc" style="width:${(100 * covX / N).toFixed(2)}%" title="grouped exceptions"></span></div>
-        <div class="covleg"><span><i class="cv main"></i><b>${main.length}</b> main patterns (≥ ${T.data.min} deals): <b>${AX.n(cov)}</b> deals (${AX.pct(cov, N)})</span>
-          <span><i class="cv rare"></i><b>${rare.length}</b> rare but distinct decision branches: ${AX.n(covR)} (${AX.pct(covR, N)})</span>
-          <span><i class="cv exc"></i><b>${X.length}</b> rare variants grouped as exceptions: ${AX.n(covX)} (${AX.pct(covX, N)})</span>
-          <span class="muted">The ${T.data.cases.length} guided cases sit in patterns covering ${AX.n(caseN)} deals (${AX.pct(caseN, N)}). Denominator: ${AX.n(N)} paid-Meta deals.</span></div>
-        <div class="pfilters"><span class="pf"><span class="pfl">Contact</span><span class="seg-c"></span></span><span class="pf"><span class="pfl">Campaign decision</span><span class="seg-o"></span></span>
-          <span class="pf"><span class="pfl">Evidence</span>${['P', 'G', 'N'].map(x => `<button class="chipbtn" data-src="${x}">${({ P: 'Pipedrive ID', G: 'GHL ID', N: 'Unique name' })[x]}</button>`).join('')}<button class="chipbtn" data-rej="1">Date rejected</button></span></div>
-        <div class="pmatrix" role="table"></div>
-        <details class="more"><summary>${X.length} rare variants consolidated into ${T.data.families.length} exception families (${AX.n(covX)} deals)</summary><div class="more-body"><div class="fams"></div></div></details></div>
-      <div class="pat-recipe card"></div>
-      <div class="viewer-host" id="patViewer"></div>`;
-    if (T.GSR && T.GSR.ready()) { const g = document.createElement('div'); g.className = 'gs-host-setup'; g.innerHTML = T.GSR.setupHtml(); el.insertBefore(g, el.querySelector('.tcard')); T.GSR.bind(el); }
-    const v = T.viewer(el.querySelector('#patViewer'), {});
-    const head = `<div class="pr ph" role="row"><span>#</span><span title="Contact match and timing">Contact</span><span title="Pipedrive ID">PD</span><span title="GHL ID">GHL</span><span title="Campaign name on the deal">Name</span><span title="Candidate created after the deal">Date</span><span>Campaign evidence</span><span title="Candidates found: campaign / ad set / ad">Depth</span><span>Tier</span><span>Campaign decision</span><span title="Fields proposed for this pattern">Proposed to</span><span>Deals</span><span title="Won deals">Won</span></div>`;
     const dot = (on, cls) => `<span class="pdt ${on ? 'on ' + cls : ''}">${on ? '●' : '·'}</span>`;
-    const rowHtml = p => {
+    const P = T.data.patterns, N = AX.N;
+    const rowHtml = (p, mine) => {
       const k = p.k;
-      return `<button class="pr ${p.rare ? 'rare' : ''}" role="row" data-p="${p.id}" title="${esc(patSentence(k))}"><span class="pid">${p.id}</span><span class="pc c-${k.contact}">${CONTACT[k.contact][1]} <small>${esc(CONTACT[k.contact][0])}</small></span>
+      return `<button class="pr ${p.rare ? 'rare' : ''}" role="row" data-p="${p.id}" aria-expanded="false" title="${esc(patSentence(k))}"><span class="pid">${p.id}</span><span class="pc c-${k.contact}">${CONTACT[k.contact][1]} <small>${esc(CONTACT[k.contact][0])}</small></span>
         ${dot(k.src.includes('P'), 'obs')}${dot(k.src.includes('G'), 'inf')}<span class="pn n-${k.name}">${k.src.includes('N') ? '● unique' : esc(NAME[k.name])}</span>
         <span class="pdt ${k.rej ? 'on rej' : ''}">${k.rej ? '✕' : '·'}</span><span class="pst">${esc(k.status)}</span>
         <span class="pdepth">${['c', 's', 'a'].map((x, j) => `<i class="${k.depth.length > j && k.depth !== '-' ? 'on' : ''}">${'CSA'[j]}</i>`).join('')}</span>
-        <span class="ptier t-${k.tier}">${k.tier}</span><span class="pdec ${DEC(k.outcome)}">${esc(k.outcome)}</span>
+        <span class="ptier t-${k.tier}">${k.tier}</span><span class="pdec ${DEC(k.outcome)}">${esc(k.outcome)}${mine || ''}</span>
         <span class="preach">${({ full: 'ad', cas: 'ad set', camp: 'campaign', none: '—' })[k.reach]}</span>
         <span class="pn2"><span class="pbar"><i style="width:${Math.max(1.5, 100 * p.n / P[0].n).toFixed(1)}%"></i></span><b>${AX.n(p.n)}</b><small>${AX.pct(p.n, N)}</small></span><span class="pw">${p.won || ''}</span></button>`;
     };
-    const pass = p => (filt.contact === 'all' || p.k.contact === filt.contact) && (filt.outcome === 'all' || (filt.outcome === 'prop' ? /^Proposed/.test(p.k.outcome) : p.k.outcome === filt.outcome))
-      && [...filt.src].every(x => p.k.src.includes(x)) && (!filt.rej || p.k.rej);
-    const draw = () => {
-      const list = P.filter(pass), xl = X.filter(pass);
-      const sel = v.state.patId;
-      el.querySelector('.pmatrix:not(.exc)').innerHTML = head + (list.map(rowHtml).join('') || '<p class="muted" style="padding:.6rem">No main pattern matches these filters.</p>') +
-        `<div class="pfoot muted small">${list.length} of ${P.length} patterns · ${AX.n(list.reduce((a, p) => a + p.n, 0))} deals${xl.length ? ` · + ${xl.length} grouped exceptions match (${AX.n(xl.reduce((a, p) => a + p.n, 0))} deals)` : ''}</div>`;
-      el.querySelector('.fams').innerHTML = `<div class="fam fh"><span>Family</span><span>Campaign status</span><span>Decision</span><span>Variants</span><span>Deals</span></div>` + T.data.families.map(f => `<button class="fam ${f.id === sel ? 'on' : ''}" data-f="${f.id}"><span class="pid">${f.id}</span><span>${esc(f.status)}</span><span class="pdec ${DEC(f.outcome)}">${esc(f.outcome)}</span><span class="muted">${f.variants.length} rare variants</span><span><b>${AX.n(f.n)}</b> <small class="muted">${AX.pct(f.n, N)}</small></span></button>`).join('');
-      el.querySelectorAll('.pr[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === sel));
-    };
-    AX.seg(el.querySelector('.seg-c'), [['all', 'All'], ['d1', '≤ 1 day'], ['late', '> 1 day'], ['first', 'Deal first'], ['none', 'None']], 'all', x => { filt.contact = x; draw(); });
-    AX.seg(el.querySelector('.seg-o'), [['all', 'All'], ['prop', 'Proposed'], ['Hold', 'Hold'], ['Unresolved', 'Unresolved']], 'all', x => { filt.outcome = x; draw(); });
-    el.querySelector('.pfilters').addEventListener('click', e => {
-      const b = e.target.closest('.chipbtn'); if (!b) return;
-      if (b.dataset.src) { filt.src.has(b.dataset.src) ? filt.src.delete(b.dataset.src) : filt.src.add(b.dataset.src); b.classList.toggle('on'); }
-      if (b.dataset.rej) { filt.rej = !filt.rej; b.classList.toggle('on'); }
-      draw();
-    });
-    const strip = p => {
-      const rc = patRecipe(p), host = el.querySelector('.pat-recipe');
-      const k = p.k;
-      host.innerHTML = `<div class="pr-strip"><div><div class="kicker" style="margin:0">${p.status ? 'Exception family' : 'Observed combination'} ${esc(p.id)} · ${AX.n(p.n)} deals (${AX.pct(p.n, N)})${p.won ? ` · ${p.won} won` : ''}</div>
-          <p class="pr-why">${p.status ? `${p.variants.length} rare variants that all end <b>${esc(p.outcome)}</b> with campaign status <b>${esc(p.status)}</b>. Their differences (contact timing, sources, depth) do not change the reasoning, so they are studied together.` : `<b>Reasoning.</b> ${esc(patSentence(k))}`}</p>
-          <div class="pr-logic">${TS().logic(rc.where)}</div></div>
-        <div class="pr-act"><button class="btn sm primary" data-a="apply">Apply filters in the sheet viewer →</button><span class="muted small">Recipe on <b>Deal_Evidence</b> (derived, public) · expected ${AX.n(p.n)} rows</span></div></div>`;
-      host.querySelector('[data-a="apply"]').onclick = () => goReproduce({ recipe: rc });
-      if (T.GSR && T.GSR.ready()) {
-        const g = document.createElement('div'); g.className = 'gs-host';
-        g.innerHTML = p.status ? T.GSR.familyHtml(p, X) : T.GSR.comboHtml(p.id, { ex: p.ex });
-        host.appendChild(g);
-      }
-    };
-    const openP = id => {
-      const p = P.concat(X, T.data.families).find(x => x.id === id); if (!p) return;
-      v.state.patId = id;
-      v.setExamples(p.ex);
-      v.load(p.ex[0], { kicker: `${p.status ? 'Exception family' : 'Pattern'} ${p.id}${p.rare ? ' · rare decision branch' : ''} · example`, title: p.status ? `${p.status} → ${p.outcome}` : patSentence(p.k), n: p.n });
-      strip(p);
-      draw();
-      el.querySelector('.pat-recipe').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    };
-    el.addEventListener('click', e => { const b = e.target.closest('.pr[data-p],.fam[data-f]'); if (b) openP(b.dataset.p || b.dataset.f); });
-    TS().onChange(() => { if (!el.isConnected || !T.GSR) return; const id = v.state.patId, p = P.concat(X, T.data.families).find(x => x.id === id); if (p) strip(p);
-      const g = el.querySelector('.gs-host-setup'); if (g) { const open = g.querySelector('details.gs-setup').open; g.innerHTML = T.GSR.setupHtml(); g.querySelector('details.gs-setup').open = open; } });
-    draw();
-    const p0 = P[0];
-    v.state.patId = p0.id; v.setExamples(p0.ex);
-    v.load(p0.ex[0], { kicker: `Pattern ${p0.id} · most common path · example`, title: patSentence(p0.k), n: p0.n });
-    strip(p0);
-    draw();
+    el.innerHTML = `<p class="ch-sub">The 24 evidence combinations that cover ${AX.pct(P.slice(0, 24).reduce((a, p) => a + p.n, 0), N)} of deals. Open one to see why it matters, the filters for your original Google Sheets, real example deals, the notebook's reasoning, and to record your own decision.</p><div class="val-combos"></div>`;
+    T.VAL.render(el.querySelector('.val-combos'), { rowHtml, open: st.valOpen });
   }
-
 
   /* ================================================================ record-level experiments */
   function recordExperiments(el) {
@@ -651,11 +583,11 @@
 
   /* ================================================================ 3 · VALIDATE */
   function chValidate(el) {
-    el.innerHTML = intro('Check the method on real records',
-      'Reason through guided cases before seeing the answers, explore every combination of evidence that actually occurs, and confirm the notebook\'s figures from the raw data.') +
+    el.innerHTML = intro('Judge each decision yourself',
+      'Select a combination, check it in your original sheets and on real deals, and record whether you agree with the notebook.') +
       `<div class="subnav"><span class="seg-v"></span></div><div class="val-body"></div>`;
     const draw = () => { const b = el.querySelector('.val-body'); b.innerHTML = ''; ({ cases: chCases, patterns: chPatterns, figures: chFigures })[st.val](b); };
-    AX.seg(el.querySelector('.seg-v'), [['cases', `Guided cases (${T.data.cases.length - 1})`], ['patterns', `Every combination (${T.data.observed})`], ['figures', 'Notebook figures']], st.val, v => { st.val = v; draw(); });
+    AX.seg(el.querySelector('.seg-v'), [['patterns', 'Combinations P01–P24'], ['cases', `Guided cases (${T.data.cases.length - 1})`], ['figures', 'Notebook figures']], st.val, v => { st.val = v; draw(); });
     draw();
   }
   function chFigures(el) {
