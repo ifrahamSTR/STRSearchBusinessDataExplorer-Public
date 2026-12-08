@@ -48,7 +48,7 @@
     const go = () => { body.hidden = false; build(); document.getElementById('tutorial').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     if (st.loaded) return go();
     document.getElementById('tutLoad').textContent = 'Loading the tutorial…';
-    loadScripts(['data/tutorial-data.js', 'assets/js/tut-engine.js', 'assets/js/tut-viewer.js', 'assets/js/tut-sheets.js']).then(() => {
+    loadScripts(['data/tutorial-data.js', 'assets/js/tut-engine.js', 'assets/js/tut-viewer.js', 'assets/js/tut-sheets.js', 'data/tutorial-gsrepro.js', 'assets/js/tut-gsrepro.js']).then(() => {
       T.data = window.ADS_TUT;
       T.E = window.ADS_TUT_ENGINE(D.refs, T.data.ts);
       T.TS.byId = Object.fromEntries(T.data.recipes.map(r => [r.id, r]));
@@ -376,6 +376,7 @@
         <details class="more"><summary>${X.length} rare variants consolidated into ${T.data.families.length} exception families (${AX.n(covX)} deals)</summary><div class="more-body"><div class="fams"></div></div></details></div>
       <div class="pat-recipe card"></div>
       <div class="viewer-host" id="patViewer"></div>`;
+    if (T.GSR && T.GSR.ready()) { const g = document.createElement('div'); g.className = 'gs-host-setup'; g.innerHTML = T.GSR.setupHtml(); el.insertBefore(g, el.querySelector('.tcard')); T.GSR.bind(el); }
     const v = T.viewer(el.querySelector('#patViewer'), {});
     const head = `<div class="pr ph" role="row"><span>#</span><span title="Contact match and timing">Contact</span><span title="Pipedrive ID">PD</span><span title="GHL ID">GHL</span><span title="Campaign name on the deal">Name</span><span title="Candidate created after the deal">Date</span><span>Campaign evidence</span><span title="Candidates found: campaign / ad set / ad">Depth</span><span>Tier</span><span>Campaign decision</span><span title="Fields proposed for this pattern">Proposed to</span><span>Deals</span><span title="Won deals">Won</span></div>`;
     const dot = (on, cls) => `<span class="pdt ${on ? 'on ' + cls : ''}">${on ? '●' : '·'}</span>`;
@@ -415,6 +416,11 @@
           <div class="pr-logic">${TS().logic(rc.where)}</div></div>
         <div class="pr-act"><button class="btn sm primary" data-a="apply">Apply filters in the sheet viewer →</button><span class="muted small">Recipe on <b>Deal_Evidence</b> (derived, public) · expected ${AX.n(p.n)} rows</span></div></div>`;
       host.querySelector('[data-a="apply"]').onclick = () => goReproduce({ recipe: rc });
+      if (T.GSR && T.GSR.ready()) {
+        const g = document.createElement('div'); g.className = 'gs-host';
+        g.innerHTML = p.status ? T.GSR.familyHtml(p, X) : T.GSR.comboHtml(p.id, { ex: p.ex });
+        host.appendChild(g);
+      }
     };
     const openP = id => {
       const p = P.concat(X, T.data.families).find(x => x.id === id); if (!p) return;
@@ -426,6 +432,8 @@
       el.querySelector('.pat-recipe').scrollIntoView({ behavior: 'smooth', block: 'start' });
     };
     el.addEventListener('click', e => { const b = e.target.closest('.pr[data-p],.fam[data-f]'); if (b) openP(b.dataset.p || b.dataset.f); });
+    TS().onChange(() => { if (!el.isConnected || !T.GSR) return; const id = v.state.patId, p = P.concat(X, T.data.families).find(x => x.id === id); if (p) strip(p);
+      const g = el.querySelector('.gs-host-setup'); if (g) { const open = g.querySelector('details.gs-setup').open; g.innerHTML = T.GSR.setupHtml(); g.querySelector('details.gs-setup').open = open; } });
     draw();
     const p0 = P[0];
     v.state.patId = p0.id; v.setExamples(p0.ex);
