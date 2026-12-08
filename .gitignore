@@ -28,3 +28,6 @@ qa_output/
 
 # Verification rebuilds of frozen versions
 versions/*/rebuild/
+
+# Ads Explorer text companions: pseudonymised, scanned by export_llm.py
+!docs/ads/llm/*.csv

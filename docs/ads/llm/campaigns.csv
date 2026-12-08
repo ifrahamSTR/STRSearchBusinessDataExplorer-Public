@@ -1,0 +1,42 @@
+campaign,name,created,status,objective,ad_sets,ads
+C01,oSS: US: MF: 30-60: Broad: Organic Reels,2025-04-02,PAUSED,OUTCOME_LEADS,1,3
+C02,oSS: US: MF: 30-60: Interests: Organic Reels,2025-04-02,PAUSED,OUTCOME_LEADS,2,6
+C03,oSS: US: MF: 30-60: Warm Engagers: Organic Reels,2025-04-02,PAUSED,OUTCOME_LEADS,1,3
+C04,oSS: US: MF: 30-60: Interests: B-roll: Angle 2,2025-04-23,PAUSED,OUTCOME_LEADS,2,6
+C05,oSS: US: MF: 30-60: Interests: B-roll: Angle 1,2025-04-25,PAUSED,OUTCOME_LEADS,2,6
+C06,VSL for High-Growth Founders,2025-07-01,PAUSED,OUTCOME_LEADS,3,3
+C07,VSL for High-Growth Founders - v2,2025-07-01,PAUSED,OUTCOME_LEADS,15,15
+C08,AirBNB Data Guy - Instagram Traffic Campaign,2025-07-30,PAUSED,OUTCOME_TRAFFIC,3,3
+C09,(LAL) VSL for High-Growth Founders,2025-08-13,PAUSED,OUTCOME_LEADS,16,16
+C10,We Wanna Buy Your Airbnb ([name]'s targeting),2025-08-29,PAUSED,OUTCOME_LEADS,3,3
+C11,We Wanna Buy Your Airbnb (Ad Class Targeting),2025-08-29,PAUSED,OUTCOME_LEADS,3,3
+C12,We Wanna Buy Your Airbnb (Ad Class Targeting) - v2,2025-09-01,PAUSED,OUTCOME_LEADS,4,4
+C13,[Lead Magnet] Airbnb Data Basics (COLD),2025-10-27,PAUSED,OUTCOME_LEADS,8,8
+C14,(Cold) VSL for High-Growth Founders,2025-11-19,PAUSED,OUTCOME_LEADS,5,5
+C15,Q (Cold) VSL for High-Growth Founders - IG Placement,2025-11-27,PAUSED,OUTCOME_LEADS,2,2
+C16,Q (LAL) VSL for High-Growth Founders - IG Placement,2025-11-27,PAUSED,OUTCOME_LEADS,2,2
+C17,[Lead Magnet] Airbnb Data Basics (REM),2025-12-01,PAUSED,OUTCOME_LEADS,1,1
+C18,[Lead Magnet] Airbnb Data Basics (COLD) - V2,2025-12-01,PAUSED,OUTCOME_LEADS,1,1
+C19,Real Estate - VSL for High-Growth Founders,2025-12-29,PAUSED,OUTCOME_LEADS,1,1
+C20,[Lead Magnet] Airbnb Data Basics (Real Estate),2025-12-29,PAUSED,OUTCOME_LEADS,1,1
+C21,Call Funnel: Direct Response - Launch OS,2026-01-16,ACTIVE,OUTCOME_LEADS,3,99
+C22,Call Funnel: VIDEOS - Direct Response - Launch OS,2026-01-28,ACTIVE,OUTCOME_LEADS,3,60
+C23,[Lead Magnet] STR Tax Loophole - Launch OS,2026-03-25,PAUSED,OUTCOME_LEADS,3,24
+C24,4/3/26 Refresh - Call Funnel:  Direct Response - Launch OS,2026-04-03,ACTIVE,OUTCOME_LEADS,2,97
+C25,4/3/26 Refresh - Call Funnel:  Direct Response - Launch OS,2026-04-09,PAUSED,OUTCOME_LEADS,4,117
+C26,4/20/26 Refresh - Launch OS,2026-04-20,PAUSED,OUTCOME_LEADS,37,37
+C27,Venus Fly Trap - Stage 1 - Launch OS,2026-04-26,PAUSED,OUTCOME_ENGAGEMENT,1,1
+C28,4/27 Refresh - Launch OS,2026-04-27,ACTIVE,OUTCOME_LEADS,3,96
+C29,[Lead Magnet] STR Tax Loophole - Launch OS-1.5,2026-05-10,ACTIVE,OUTCOME_LEADS,3,24
+C30,[Lead Magnet] Power of STRs - Launch OS,2026-05-10,ACTIVE,OUTCOME_LEADS,3,27
+C31,2.0Call Funnel: VIDEOS - Direct Response - Launch OS,2026-05-16,ACTIVE,OUTCOME_LEADS,3,55
+C32,2.0 Call Funnel: Direct Response - Launch OS,2026-05-16,PAUSED,OUTCOME_LEADS,3,93
+C33,5/21/26 Refresh - Launch OS,2026-05-21,ACTIVE,OUTCOME_LEADS,3,84
+C34,6/22 Webinar - Launch OS,2026-06-16,PAUSED,OUTCOME_LEADS,3,105
+C35,6/26 Test - Call Funnel: VIDEOS,2026-06-26,ACTIVE,OUTCOME_LEADS,3,60
+C36,7/7 Webinar - Launch OS,2026-06-29,PAUSED,OUTCOME_LEADS,2,70
+C37,7/2 Empire State Building Meme,2026-07-03,PAUSED,OUTCOME_LEADS,1,1
+C38,7/11 Thunderdome - Broad/Cold,2026-07-13,PAUSED,OUTCOME_LEADS,20,20
+C39,7/11 Thunderdome - Warm,2026-07-14,PAUSED,OUTCOME_LEADS,20,20
+C40,7/20 Thunderdome - Launch OS,2026-07-20,ACTIVE,OUTCOME_LEADS,4,80
+C41,BLACK FRIDAY,2026-11-23,ACTIVE,OUTCOME_LEADS,3,87
