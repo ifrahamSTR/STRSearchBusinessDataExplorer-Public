@@ -232,19 +232,284 @@
   /* ================================================================ 2 · Filter by values in the original worksheets */
   const KT = { req: ['Required', 'req'], alt: ['Alternative path', 'or'], opt: ['Optional subset', 'opt'], man: ['Manual check', 'man'] };
   const pl = (v, w) => `${n(v)} ${w}${v === 1 ? '' : 's'}`;
-  const valHtml = (v, perdeal) => `${v[0] === '' ? '<i>(Blanks)</i>' : tok(v[0])} <span class="muted">${perdeal ? pl(v[2], 'deal') : `${pl(v[1], 'row')}${v[2] != null ? ` · ${pl(v[2], 'deal')}` : ''}`}</span>`;
-  function valsCell(f, perdeal) {
+  const valHtml = (v, perdeal, c) => `<button type="button" class="vval" data-pv="${c.k}|${c.vi}" aria-pressed="${isPicked(c.S, c.vw, c.ci, c.vi)}" title="Select this value: see its rows, deals and records">${v[0] === '' ? '<i>(Blanks)</i>' : tok(v[0])}</button> <span class="muted">${perdeal ? pl(v[2], 'deal') : `${pl(v[1], 'row')}${v[2] != null ? ` · ${pl(v[2], 'deal')}` : ''}`}</span>`;
+  function valsCell(f, perdeal, c) {
     if (f.op) return `<span class="vkt man">condition</span> ${esc(f.op)} <code>${esc(f.x)}</code>`;
+    const li = (v, i) => `<li>${valHtml(v, perdeal, Object.assign({ vi: i }, c))}</li>`;
     const head = f.v.slice(0, 5), rest = f.v.slice(5);
-    return `<ul class="vvl">${head.map(v => `<li>${valHtml(v, perdeal)}</li>`).join('')}</ul>${rest.length ? `<details class="vvals"><summary>${rest.length} more value${rest.length > 1 ? 's' : ''}</summary><ul class="vvl">${rest.map(v => `<li>${valHtml(v, perdeal)}</li>`).join('')}</ul></details>` : ''}`;
+    return `<ul class="vvl">${head.map((v, i) => li(v, i)).join('')}</ul>${rest.length ? `<details class="vvals"><summary>${rest.length} more value${rest.length > 1 ? 's' : ''}</summary><ul class="vvl">${rest.map((v, i) => li(v, i + 5)).join('')}</ul></details>` : ''}`;
   }
-  function passRows(p, x, i) {
-    const book = TABBOOK[x.t], kt = KT[x.k];
+  function passRows(p, x, i, j) {
+    const book = TABBOOK[x.t], kt = KT[x.k], S = selOf(p.id, j);
     const cnt = x.rows == null ? `<b>per deal</b><div class="small muted">look up each deal's e-mail</div>` : `<b>${n(x.rows)}</b> row${x.rows === 1 ? '' : 's'}<div class="small muted">keeps ${n(x.mem)} of ${n(x.of)} deals</div>`;
     const rows = x.f.map((f, k) => `<tr class="${k ? 'vcont' : ''}">${k ? '' : `<td rowspan="${x.f.length}">${esc(bookT(book))}</td><td rowspan="${x.f.length}">${link(book, x.t, x.t)}</td>`}
-      <td><b>${esc(f.c)}</b> <span class="gs-L">${f.L}</span></td><td>${valsCell(f, x.rows == null)}</td>${k ? '' : `<td rowspan="${x.f.length}" class="r">${cnt}</td>`}</tr>`).join('');
+      <td><b>${esc(f.c)}</b> <span class="gs-L">${f.L}</span></td><td>${valsCell(f, x.rows == null, { S, vw: i, ci: k, k: `${p.id}|${j}|${i}|${k}` })}</td>${k ? '' : `<td rowspan="${x.f.length}" class="r">${cnt}</td>`}</tr>`).join('');
     return `<tr class="vstep"><td colspan="5"><span class="vkt ${kt[1]}">${kt[0]}</span> <b>View ${i + 1} · ${esc(x.ti)}</b></td></tr>${rows}` +
-      (x.ins || x.note ? `<tr class="vcarry"><td colspan="5">${x.ins ? `↳ ${tok(x.ins)}` : ''}${x.note ? `<div class="vnote">${tok(x.note)}</div>` : ''}</td></tr>` : '');
+      (x.ins || x.note ? `<tr class="vcarry"><td colspan="5">${x.ins ? `↳ ${tok(x.ins)}` : ''}${x.note ? `<div class="vnote">${tok(x.note)}</div>` : ''}</td></tr>` : '') +
+      `<tr class="vinv-r" data-pl="${p.id}|${j}" data-vw="${i}" hidden><td colspan="5"></td></tr>`;
+  }
+
+  /* ================================================================ interactive filter values → their records
+     Selecting values in a view (several values in a column = OR, columns = AND, exactly like Filter by values) traces them to
+     the worksheet rows they leave (counted from the snapshot), the deals those rows belong to (this combination versus the
+     others, by their real combinations), what else separates them, and the records themselves, which can be opened one by one
+     across the three workbooks. The rows live in data/tutorial-records.js (loaded on first selection; aliases, ref tokens and
+     the shown values only: no e-mails, contact IDs or URLs; real IDs resolve locally from the private key). */
+  const SEL = {};
+  const selOf = (pid, j) => SEL[`${pid}|${j}`] || (SEL[`${pid}|${j}`] = { vw: null, picks: {}, combo: 'sel', page: 0, rec: null });
+  const isPicked = (S, vw, ci, vi) => (S.picks[`${vw}:${ci}`] || []).includes(vi);
+  const hasPick = (S, vw) => Object.keys(S.picks).some(k => k.startsWith(vw + ':') && S.picks[k].length);
+  const rk = v => String(v).trim() === '' ? '' : String(v).toLowerCase();   // the key Filter by values groups on
+  let REC = null, RECP = null, RP = null;
+  const META = { Campaigns: 'cm', Ad_Sets: 'as', Ads: 'ad' };
+  const LET = (t, c) => ((V().letters || {})[t] || {})[c] || '';
+  function loadRec() {
+    if (REC) return Promise.resolve(REC);
+    return RECP || (RECP = new Promise((ok, no) => {
+      const s = document.createElement('script'); s.src = 'data/tutorial-records.js';
+      s.onload = () => { REC = window.ADS_REC; try { prep(); ok(REC); } catch (e) { no(e); } };
+      s.onerror = () => { RECP = null; no(new Error('Could not load data/tutorial-records.js')); };
+      document.body.append(s);
+    }));
+  }
+  function prep() {
+    const Vk = REC.V.map(rk), tab = {};
+    [['pd', 'Pipedrive_Deals'], ['gh', 'GHL_Contacts']].forEach(([k, t]) => { const x = REC[k]; tab[t] = { rows: x.r, ci: Object.fromEntries(x.c.map((c, i) => [c, i + 2])), fl: x.c.length + 2, cr: x.c.length + 3, nd: REC.nd[k] }; });
+    const rows = { Campaigns: REC.cm, Ad_Sets: REC.as, Ads: REC.ad };
+    const key = {
+      Campaigns: { campaign_id: r => `§camp:${r[0]}§`, name: r => Vk[r[1]] },
+      Ad_Sets: { adset_id: r => `§adset:${r[0]}§`, name: r => Vk[r[1]], campaign_id: r => `§camp:${r[2]}§` },
+      Ads: { id: r => `§ad:${r[0]}§`, name: r => Vk[r[1]], campaign_id: r => `§camp:${r[2]}§`, adset_id: r => `§adset:${r[3]}§` },
+    };
+    RP = { Vk, tab, rows, key, cm: new Map(REC.cm.map(r => [r[0], r])), as: new Map(REC.as.map(r => [r[0], r])), ad: new Map(REC.ad.map(r => [r[0], r])), byPc: new Map(), byCN: new Map(), byS: new Map(), byA: new Map(), byCK: new Map() };
+    const add = (m, k, i) => { if (!m.has(k)) m.set(k, []); const a = m.get(k); if (a[a.length - 1] !== i) a.push(i); };
+    REC.dl.forEach((d, i) => {
+      [d[5], d[6]].forEach(c => { if (c >= 0) add(RP.byPc, c, i); });
+      add(RP.byCN, pdk(i, 'UTM_Campaign'), i);
+      if (d[9] >= 0) add(RP.byS, d[9], i);
+      if (d[10] >= 0) add(RP.byA, d[10], i);
+      [pdv(i, 'Keyword'), ghv(i, 'utm_term')].forEach(v => { if (v != null) add(RP.byCK, `${d[8]}|${RP.Vk[v]}`, i); });
+    });
+  }
+  const pdr = i => REC.pd.r[REC.dl[i][0]], ghr = i => REC.dl[i][1] >= 0 ? REC.gh.r[REC.dl[i][1]] : null;
+  const pdv = (i, c) => pdr(i)[RP.tab.Pipedrive_Deals.ci[c]];
+  const ghv = (i, c) => { const r = ghr(i); return r ? r[RP.tab.GHL_Contacts.ci[c]] : null; };
+  const pdk = (i, c) => RP.Vk[pdv(i, c)];
+  const VS = x => x == null ? '' : REC.V[x];
+  const tsOf = s => { const m = /(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.\d+)?([+-]\d\d)(?::?(\d\d))?/.exec(s || ''); return m ? Date.parse(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}${m[7]}:${m[8] || '00'}`) : NaN; };
+
+  /* the rows a view leaves under the user's picks, and the deals that CARRY those values (what the rows lead to) */
+  function evalView(x, picks, vw) {
+    const t = x.t, tb = RP.tab[t], all = tb ? tb.rows : RP.rows[t];
+    const conds = x.f.map((f, ci) => {
+      if (f.op) return { f, flag: tb.nd.findIndex(nd => nd[0] === f.c && nd[1] === f.x) };
+      const sel = picks[`${vw}:${ci}`] || [], idx = sel.length ? sel : f.v.map((_, k) => k);
+      return { f, ok: new Set(idx.map(k => rk(f.v[k][0]))) };
+    });
+    const get = (r, c) => tb ? RP.Vk[r[tb.ci[c]]] : RP.key[t][c](r);
+    const perdeal = x.rows == null;
+    let rows = all.filter(r => conds.every(c => c.f.op ? (r[tb.fl] >> c.flag) & 1 : c.ok.has(get(r, c.f.c))));
+    if (perdeal) rows = rows.filter(r => r[1].length);
+    let unl = 0;
+    if (tb) rows.forEach(r => { if (t === 'Pipedrive_Deals' ? r[1] < 0 : !r[1].length) unl++; });
+    // deals: those carrying the selected values in the view's columns
+    const keys = (i, c) => {
+      const d = REC.dl[i], lk = x.lk;
+      if (lk && lk[c]) return [pdk(i, lk[c])];
+      if (t === 'Pipedrive_Deals') return [pdk(i, c)];
+      if (t === 'GHL_Contacts') { const v = ghv(i, c); return v == null ? null : [RP.Vk[v]]; }
+      const tk = (k, v) => v >= 0 ? [`§${k}:${v}§`] : [];
+      const gh = col => { const v = ghv(i, col); return v == null ? [] : [RP.Vk[v]]; };
+      if (t === 'Campaigns') return c === 'campaign_id' ? tk('camp', d[5]).concat(d[6] !== d[5] ? tk('camp', d[6]) : []) : [pdk(i, 'UTM_Campaign')];
+      if (t === 'Ad_Sets') return c === 'adset_id' ? tk('adset', d[9]) : c === 'campaign_id' ? tk('camp', d[8]) : [pdk(i, 'Keyword')].concat(gh('utm_term'));
+      return c === 'id' ? tk('ad', d[10]) : c === 'adset_id' ? tk('adset', d[9]) : c === 'campaign_id' ? tk('camp', d[8]) : [pdk(i, 'UTM_Content')].concat(gh('utm_content'));
+    };
+    const carries = i => conds.every(c => {
+      if (c.f.op) {
+        if (x.lk) return true;
+        const r = t === 'Pipedrive_Deals' ? pdr(i) : ghr(i);
+        return !!r && ((r[tb.fl] >> c.flag) & 1) === 1;
+      }
+      const ks = keys(i, c.f.c);
+      return ks != null && ks.some(k => c.ok.has(k));
+    });
+    const deals = [];
+    for (let i = 0; i < REC.dl.length; i++) if (carries(i)) deals.push(i);
+    return { rows, deals, unl, perdeal, tb: !!tb };
+  }
+
+  /* what separates the selected combination from the others in the same rows */
+  const ATTR = [['Pipedrive_Deals', 'UTM_Source'], ['Pipedrive_Deals', 'UTM_Medium'], ['Pipedrive_Deals', 'PD_Source'], ['Pipedrive_Deals', 'PD_Sub_Source'], ['Pipedrive_Deals', 'UTM_Campaign'], ['Pipedrive_Deals', 'Keyword'], ['Pipedrive_Deals', 'UTM_Content'],
+    ['GHL_Contacts', 'utm_campaign'], ['GHL_Contacts', 'campaign_id'], ['GHL_Contacts', 'adset_id'], ['GHL_Contacts', 'ad_id'], ['GHL_Contacts', 'utm_term'], ['GHL_Contacts', 'utm_content']];
+  function separators(Ms, Os, x) {
+    const used = new Set(x.f.map(f => x.t + '|' + f.c)), exact = [], part = [];
+    for (const [t, c] of ATTR) {
+      if (used.has(t + '|' + c)) continue;
+      const g = t === 'Pipedrive_Deals' ? i => pdv(i, c) : i => ghv(i, c);
+      if (t === 'GHL_Contacts' && Ms.some(i => ghr(i) === null)) continue;   // a GHL filter cannot reach a deal with no contact
+      const m = new Map(), o = new Map(), disp = {};
+      const tally = (mp, i) => { const v = g(i); if (v == null) return; const k = RP.Vk[v]; mp.set(k, (mp.get(k) || 0) + 1); disp[k] = disp[k] ?? v; };
+      Ms.forEach(i => tally(m, i)); Os.forEach(i => tally(o, i));
+      const vals = [...m.keys()].map(k => [VS(disp[k]), m.get(k), o.get(k) || 0, k]).sort((a, b) => b[1] - a[1]);
+      const sepK = vals.filter(v => !v[2]), cover = sepK.reduce((a, v) => a + v[1], 0);
+      const row = { t, c, L: LET(t, c), vals };
+      if (vals.length <= 10 && sepK.length === vals.length) exact.push(row);
+      else {
+        const pick = vals.filter(v => v[1] > v[2]), cv = pick.reduce((a, v) => a + v[1], 0), lk = pick.reduce((a, v) => a + v[2], 0);
+        if (cv && pick.length <= 8) part.push(Object.assign(row, { vals: pick, cv, lk, score: cv / Ms.length - lk / Math.max(1, Os.length) }));
+      }
+    }
+    exact.sort((a, b) => a.vals.length - b.vals.length);
+    part.sort((a, b) => b.score - a.score);
+    return { exact: exact.slice(0, 3), part: exact.length ? [] : part.slice(0, 1) };
+  }
+  const DIMLAB = ['contact timing', 'Pipedrive ID evidence', 'GHL ID evidence', 'unique-name evidence', 'campaign-name status', 'campaign status', 'date check', 'depth found'];
+  const CTL = { d1: 'within 1 day', late: 'over 1 day', first: 'deal first', none: 'none' }, DEPL = { csa: 'ad', cs: 'ad set', c: 'campaign', '-': 'none' };
+  const dimsOf = k => [CTL[k.contact], k.src.includes('P') ? 'yes' : 'no', k.src.includes('G') ? 'yes' : 'no', k.src.includes('N') ? 'yes' : 'no', k.name, k.status, k.rej ? 'yes' : 'no', DEPL[k.depth]];
+  const MANUAL = () => [
+    `Compare GHL Created (${LET('GHL_Contacts', 'Created')}) with the deal's Deal_Created_At_EST (${LET('Pipedrive_Deals', 'Deal_Created_At_EST')}): ≤ 24 h before, older, or after`,
+    `Look for a Meta ID in the deal's Referral URL (${LET('Pipedrive_Deals', 'Referral URL')})`,
+    `Look for a Meta ID in the contact's campaign_id / adset_id / ad_id (${LET('GHL_Contacts', 'campaign_id')} / ${LET('GHL_Contacts', 'adset_id')} / ${LET('GHL_Contacts', 'ad_id')}) or landing_page (${LET('GHL_Contacts', 'landing_page')})`,
+    `Search Campaigns name (${LET('Campaigns', 'name')}) for the deal's UTM_Campaign: one row means a unique name`,
+    `Count the Campaigns rows whose name equals UTM_Campaign (none, one or several)`,
+    'Write down the campaign each source points to: a conflict if they differ',
+    `Compare Campaigns created_time (${LET('Campaigns', 'created_time')}) with the deal date`,
+    `Look for the ad set / ad: an ad ID in Ads (${LET('Ads', 'id')}), or the Keyword / UTM_Content name in Ad_Sets / Ads`,
+  ];
+  const allPat = () => T.data.patterns.concat(T.data.exceptions);
+
+  /* ---- panel */
+  const PAGE = 8;
+  const dstat = (d, j) => { const cd = D.codes; return { st: STS(cd.status[d.st[j]]), tier: cd.tier[d.ti[j]], dec: cd.decision[d.de[j]], re: cd.reason[d.re[j]] }; };
+  const fmtD = s => (s || '').slice(0, 16).replace('T', ' ');
+  function invData(p, j, S) {
+    const L = V().p[p.id].lv[LVK[j]], x = L.passes[S.vw], ev = evalView(x, S.picks, S.vw);
+    if (j) ev.deals = ev.deals.filter(i => REC.dl[i][j === 1 ? 8 : 9] >= 0);   // deals searched at this level (they have a parent)
+    const by = {};
+    ev.deals.forEach(i => { const q = M.deals[i].p; (by[q] = by[q] || []).push(i); });
+    const Ms = by[p.id] || [], Os = ev.deals.filter(i => M.deals[i].p !== p.id);
+    return { L, x, ev, by, Ms, Os };
+  }
+  function invHtml(p, j, S) {
+    const { L, x, ev, by, Ms, Os } = invData(p, j, S);
+    const picked = x.f.map((f, ci) => (S.picks[`${S.vw}:${ci}`] || []).map(vi => `<span class="vchip" title="${esc(f.c)}">${esc(f.c)}: ${f.v[vi][0] === '' ? '<i>(Blanks)</i>' : tok(f.v[vi][0])} <button type="button" data-ia="unpick" data-ci="${ci}" data-vi="${vi}" aria-label="Remove">×</button></span>`).join('')).join('');
+    const brk = Object.entries(by).filter(([q]) => q !== p.id).sort((a, b) => b[1].length - a[1].length);
+    const combo = S.combo, list = (combo === 'sel' ? Ms : combo === 'oth' ? Os : combo === 'all' ? ev.deals : by[combo] || []).slice().sort((a, b) => pdr(a)[0] - pdr(b)[0]);
+    const pages = Math.max(1, Math.ceil(list.length / PAGE)); S.page = Math.min(S.page, pages - 1);
+    const chip = (id, label, cnt) => `<button type="button" class="chipbtn ${combo === id ? 'on' : ''}" data-ia="combo" data-c="${id}">${label} <b>${n(cnt)}</b></button>`;
+    const rowsTxt = ev.perdeal ? 'per deal' : n(ev.rows.length);
+    const tiles = `<div class="vtiles vtiles4">
+        <div class="vt"><b>${rowsTxt}</b><span>${ev.perdeal ? 'the contacts of the deals below (their rows cannot be isolated by these values)' : `matching row${ev.rows.length === 1 ? '' : 's'} in ${esc(x.t)}`}${!ev.perdeal && ev.rows.length === x.rows ? '' : ev.perdeal ? '' : ` <small class="muted">(view: ${n(x.rows)})</small>`}</span></div>
+        <div class="vt"><b>${n(Ms.length)}</b><span>deals of ${p.id}${ev.deals.length ? ` · ${AX.pct(Ms.length, ev.deals.length, 0)} of the deals found` : ''}</span></div>
+        <div class="vt"><b>${n(Os.length)}</b><span>deals of other combinations</span></div>
+        <div class="vt"><b>${ev.tb && !ev.perdeal ? n(ev.unl) : '–'}</b><span>${ev.tb && !ev.perdeal ? 'matching rows belonging to no paid-Meta deal' : 'rows belonging to no deal: not counted for this worksheet'}</span></div></div>`;
+    const sp = Os.length ? separators(Ms, Os, x) : null;
+    const need = new Set();
+    const oth = brk.slice(0, 5).map(([q, ids]) => {
+      const pk = allPat().find(a => a.id === q), dd = pk ? dimsOf(pk.k) : [], md = dimsOf(p.k);
+      const diff = DIMLAB.map((l, k) => [l, k]).filter(([l, k]) => dd[k] !== md[k]);
+      diff.forEach(([l, k]) => need.add(k));
+      return `<li><b>${q}</b> · ${n(ids.length)} deals: ${diff.length ? diff.map(([l, k]) => `${esc(l)} <span class="muted">(${esc(String(dd[k]))} instead of ${esc(String(md[k]))})</span>`).join('; ') : 'same evidence; it differs only in its decisions (see the fields in the table)'}</li>`;
+    }).join('') + (brk.length > 5 ? `<li class="muted">… and ${brk.length - 5} more combinations (${n(brk.slice(5).reduce((a, [, ids]) => a + ids.length, 0))} deals)</li>` : '');
+    const man = [...need].sort().map(k => `<li><b>${esc(DIMLAB[k])}:</b> ${esc(MANUAL()[k])}</li>`).join('');
+    const sepRow = (r, kind) => `<tr><td>${esc(bookT(TABBOOK[r.t]))}</td><td>${esc(r.t)}</td><td><b>${esc(r.c)}</b> <span class="gs-L">${r.L}</span></td>
+        <td><ul class="vvl">${r.vals.map(v => `<li>${v[0] === '' ? '<i>(Blanks)</i>' : tok(v[0])} <span class="muted">${n(v[1])} of ${p.id} · ${n(v[2])} other${v[2] === 1 ? '' : 's'}</span></li>`).join('')}</ul></td>
+        <td class="r">${kind === 'exact' ? '<b>exact</b>' : `keeps ${n(r.cv)} of ${n(Ms.length)} and ${n(r.lk)} of ${n(Os.length)} others`}</td></tr>`;
+    const sep = !Os.length ? `<p class="small">Every deal these rows lead to belongs to ${p.id}: nothing more to separate${ev.tb && !ev.perdeal && ev.unl ? `; ${n(ev.unl)} rows belong to no paid-Meta deal` : ''}.</p>`
+      : `<div class="small"><b>To separate ${p.id} from the ${n(Os.length)} other deals</b> (carry each deal to the worksheet by its e-mail or Deal_ID; the values below are present on ${p.id} deals):</div>
+        ${sp.exact.length || sp.part.length ? `<div class="vscroll"><table class="vtbl sm"><thead><tr><th>Workbook</th><th>Worksheet</th><th>Existing column (letter)</th><th>Filter by values</th><th class="r">Result</th></tr></thead><tbody>${sp.exact.map(r => sepRow(r, 'exact')).join('')}${sp.part.map(r => sepRow(r, 'part')).join('')}</tbody></table></div>${sp.exact.length ? '' : '<div class="small vnote">No single column separates them exactly; the closest is above. Use the manual checks:</div>'}` : '<div class="small vnote">No column separates them: use the manual checks:</div>'}
+        <ul class="vul small">${oth}</ul>${man ? `<div class="small"><b>Manual checks that tell them apart</b></div><ul class="vul small">${man}</ul>` : ''}`;
+    const cur = S.rec != null && list.includes(S.rec) ? S.rec : null;
+    const pg = list.slice(S.page * PAGE, S.page * PAGE + PAGE);
+    const recRows = pg.map(i => recRow(i, j, cur)).join('');
+    return `<div class="vinv" data-pl="${p.id}|${j}">
+      <div class="vinv-h"><b>Your selection · view ${S.vw + 1}</b> ${picked} <span class="muted small">values in one column are OR, columns are AND, as in Filter by values; the view's other columns keep their values</span> <button type="button" class="btn sm" data-ia="clear">Clear selection</button></div>
+      ${tiles}
+      <div class="vinv-bk small"><span class="muted">Records:</span> ${chip('sel', p.id, Ms.length)} ${chip('oth', 'all others', Os.length)} ${brk.map(([q, ids]) => chip(q, q, ids.length)).join('')} ${chip('all', 'everything', ev.deals.length)}</div>
+      ${sep}
+      <div class="vinv-rec"><div class="vscroll"><table class="vtbl sm vrec"><thead><tr><th>Deal</th><th>Pipedrive</th><th>GHL contact</th><th>Meta · found</th><th>${LVL[j]}: status · tier · decision</th></tr></thead><tbody>${recRows || `<tr><td colspan="5" class="muted">No deals in this group.</td></tr>`}</tbody></table></div>
+        <div class="vpager small"><button type="button" class="btn sm" data-ia="page" data-d="-1" ${S.page ? '' : 'disabled'}>‹ Previous</button> <span>${list.length ? `${S.page * PAGE + 1}–${Math.min(list.length, S.page * PAGE + PAGE)} of ${n(list.length)}` : '0'}</span> <button type="button" class="btn sm" data-ia="page" data-d="1" ${S.page < pages - 1 ? '' : 'disabled'}>Next ›</button>${list.length ? ' <span class="muted">· click a record to investigate it</span>' : ''}</div></div>
+      ${cur != null ? card(p, j, S, list, cur) : ''}</div>`;
+  }
+  function recRow(i, j, cur) {
+    const d = M.deals[i], pr = pdr(i), gr = ghr(i), r = REC.dl[i], f = dstat(d, j), id = dealId(d.a);
+    const T_ = RP.tab.Pipedrive_Deals, cols = [['UTM_Campaign'], ['Keyword'], ['UTM_Content']][j], gcols = [['utm_campaign', 'campaign_id'], ['utm_term', 'adset_id'], ['utm_content', 'ad_id']][j];
+    const found = j === 0 ? ['camp', r[8]] : j === 1 ? ['adset', r[9]] : ['ad', r[10]];
+    const par = j === 0 ? '' : j === 1 ? `<div class="muted">under ${refHtml('camp', r[8])}</div>` : `<div class="muted">in ${refHtml('adset', r[9])}</div>`;
+    const dt = ds => (ds == null || ds === 0) ? '<i>(Blanks)</i>' : tok(REC.V[ds]);
+    return `<tr class="${cur === i ? 'on' : ''}" data-ia="rec" data-i="${i}" tabindex="0"><td><b>${esc(d.a)}</b>${d.w ? ' <span class="vwon">won</span>' : ''}<div class="small">${p0(d.p)}${id ? ` · <code class="vk">${esc(id)}</code>` : ''}</div></td>
+      <td class="small">row ${n(pr[0])}<div class="muted">${esc(fmtD(pr[T_.cr]))}</div>${cols.map(c => `<div>${esc(c)}: ${dt(pr[T_.ci[c]])}</div>`).join('')}</td>
+      <td class="small">${gr ? `row ${n(gr[0])}<div class="muted">${ago(r[3])}</div>${gcols.map(c => `<div>${esc(c)}: ${dt(gr[RP.tab.GHL_Contacts.ci[c]])}</div>`).join('')}` : `<span class="muted">${r[2] > 1 ? r[2] + ' contacts share the e-mail' : 'no contact'}</span>`}</td>
+      <td class="small">${refHtml(found[0], found[1])}${par}</td>
+      <td class="small"><span class="muted">${esc(f.st)}</span><br><span class="ptier t-${f.tier}">${f.tier}</span> <span class="pdec ${DEC_CLS(f.dec)}">${esc(decShort(f.dec))}</span><div class="muted">${esc(f.re)}</div></td></tr>`;
+  }
+  const ago = d => d == null ? 'after' : d * 1440 < 1 ? '< 1 min before' : d < 1 ? `${(d * 24).toFixed(1)} h before` : `${d} days before`;
+  const p0 = q => `<span class="pid">${esc(q)}</span>`;
+  function card(p, j, S, list, i) {
+    const d = M.deals[i], r = REC.dl[i], pr = pdr(i), gr = ghr(i), pos = list.indexOf(i), id = dealId(d.a);
+    const PT = RP.tab.Pipedrive_Deals, GT = RP.tab.GHL_Contacts, dv = x => (x == null || x === 0) ? '<i>(Blanks)</i>' : tok(REC.V[x]);
+    const fv = (t, c, val) => `<tr><td>${c}</td><td class="gs-L">${LET(t, c.replace(/ \(.*/, ''))}</td><td>${val}</td></tr>`;
+    const pdT = ['UTM_Source', 'UTM_Medium', 'UTM_Campaign', 'PD_Source', 'PD_Sub_Source', 'Keyword', 'UTM_Content'].map(c => fv('Pipedrive_Deals', c, `<code>${dv(pr[PT.ci[c]])}</code>`)).join('');
+    const pfl = PT.nd.map((nd, b) => (pr[PT.fl] >> b) & 1 ? nd[1] : null).filter(Boolean);
+    const ghT = gr ? ['utm_campaign', 'campaign_id', 'adset_id', 'ad_id', 'utm_term', 'utm_content'].map(c => fv('GHL_Contacts', c, `<code>${dv(gr[GT.ci[c]])}</code>`)).join('') : '';
+    const gfl = gr ? GT.nd.map((nd, b) => (gr[GT.fl] >> b) & 1 ? nd[1] : null).filter(Boolean) : [];
+    const dealT = tsOf(pr[PT.cr]);
+    const cm = r[8] >= 0 ? RP.cm.get(r[8]) : null, as = r[9] >= 0 ? RP.as.get(r[9]) : null, ad = r[10] >= 0 ? RP.ad.get(r[10]) : null;
+    const before = c => { const t = tsOf(c); return isNaN(t) || isNaN(dealT) ? '' : t <= dealT ? ' <span class="okc">≤ deal ✓</span>' : ' <span class="vnote">after the deal ✗</span>'; };
+    const asAds = r[9] >= 0 && !as ? RP.rows.Ads.filter(a => a[3] === r[9]).map(a => a[4]).sort()[0] : null;
+    const sevL = ['Pipedrive ad set ID', 'GHL ad set ID', 'Keyword name', 'GHL utm_term name (≤ 24 h)'], aevL = ['Pipedrive ad ID', 'GHL ad ID', 'UTM_Content name', 'GHL utm_content name (≤ 24 h)'];
+    const bits = (m, labs) => labs.filter((l, k) => (m >> k) & 1).join(' + ') || 'none';
+    const cands = [['Pipedrive ID', r[5]], ['GHL ID', r[6]], ['Unique name', r[7]]].filter(c => c[1] >= 0).map(c => `${c[0]} → ${refHtml('camp', c[1])}`).join(' · ') || '<span class="muted">none</span>';
+    const dec3 = [0, 1, 2].map(k => { const f = dstat(d, k); return `<tr class="${k === j ? 'on' : ''}"><td>${LVL[k]}</td><td>${esc(f.st)}</td><td><span class="ptier t-${f.tier}">${f.tier}</span></td><td><span class="pdec ${DEC_CLS(f.dec)}">${esc(f.dec)}</span></td><td class="small">${esc(f.re)}</td></tr>`; }).join('');
+    return `<div class="vcard"><div class="vcard-h"><b>${esc(d.a)}</b> ${p0(d.p)}${d.w ? ' <span class="vwon">won</span>' : ''}${d.q ? ' <span class="muted small">qualified</span>' : ''}
+        <span class="vcard-n">Record ${pos + 1} of ${n(list.length)} <button type="button" class="btn sm" data-ia="prev" ${pos > 0 ? '' : 'disabled'}>‹ Previous</button> <button type="button" class="btn sm" data-ia="next" ${pos < list.length - 1 ? '' : 'disabled'}>Next ›</button> <button type="button" class="btn sm" data-ia="close">Close</button></span></div>
+      <div class="vcard-g">
+        <div><h6>1 · Pipedrive_Deals <span class="muted">${esc(bookT('pd'))}</span></h6><div class="small">Filter by values <b>Deal_ID</b> <span class="gs-L">${LET('Pipedrive_Deals', 'Deal_ID')}</span> ${id ? `= <code class="vk">${esc(id)}</code>` : '(load the private key to see it)'}, or <b>Deal_Created_At_EST</b> <span class="gs-L">${LET('Pipedrive_Deals', 'Deal_Created_At_EST')}</span> = <code>${esc(pr[PT.cr])}</code>. Snapshot row <b>${n(pr[0])}</b>.</div>
+          <table class="vtbl sm"><tbody>${pdT}</tbody></table>${pfl.length ? `<div class="small">Referral URL (${LET('Pipedrive_Deals', 'Referral URL')}) contains <code>${pfl.map(esc).join('</code> <code>')}</code></div>` : `<div class="small muted">Referral URL carries no utm_id= or fbc_id=</div>`}
+          <div class="small muted">The e-mail in pd_primary_email (${LET('Pipedrive_Deals', 'pd_primary_email')}) leads to GHL.</div></div>
+        <div><h6>2 · GHL_Contacts <span class="muted">${esc(bookT('ghl'))}</span></h6>${gr ? `<div class="small">Filter by values <b>Email</b> <span class="gs-L">${LET('GHL_Contacts', 'Email')}</span> = the deal's pd_primary_email; <b>Created</b> <span class="gs-L">${LET('GHL_Contacts', 'Created')}</span> = <code>${esc(gr[GT.cr])}</code> (${ago(r[3])} the deal). Snapshot row <b>${n(gr[0])}</b>.</div>
+          <table class="vtbl sm"><tbody>${ghT}</tbody></table>${gfl.length ? `<div class="small">landing_page (${LET('GHL_Contacts', 'landing_page')}) contains <code>${gfl.map(esc).join('</code> <code>')}</code></div>` : '<div class="small muted">landing_page carries no ID parameter</div>'}` : `<div class="small muted">${r[2] > 1 ? `${r[2]} contacts share the deal's e-mail, so none is used.` : 'No GHL contact has this e-mail.'} Filter Email (${LET('GHL_Contacts', 'Email')}) = the deal's pd_primary_email to confirm.</div>`}</div>
+        <div><h6>3 · Meta objects <span class="muted">${esc(bookT('meta'))}</span></h6>
+          <div class="small"><b>Campaigns</b> campaign_id (${LET('Campaigns', 'campaign_id')}) ${cm ? `${refHtml('camp', cm[0])}<br>name (${LET('Campaigns', 'name')}) <code>${dv(cm[1])}</code><br>created_time (${LET('Campaigns', 'created_time')}) <code>${esc(cm[2])}</code>${before(cm[2])}` : '<span class="muted">none found</span>'}<div class="muted">Candidates: ${cands}</div></div>
+          <div class="small"><b>Ad_Sets</b> adset_id (${LET('Ad_Sets', 'adset_id')}) ${as ? `${refHtml('adset', as[0])}<br>name <code>${dv(as[1])}</code> · campaign_id (${LET('Ad_Sets', 'campaign_id')}) ${refHtml('camp', as[2])}<br>created_time (${LET('Ad_Sets', 'created_time')}) <code>${esc(as[3])}</code>${before(as[3])}` : r[9] >= 0 ? `${refHtml('adset', r[9])}<br><span class="vnote">not on Ad_Sets: known only through Ads${asAds ? `, dated by its earliest ad ${esc(asAds)}${before(asAds)}` : ''}</span>` : '<span class="muted">none found</span>'}</div>
+          <div class="small"><b>Ads</b> id (${LET('Ads', 'id')}) ${ad ? `${refHtml('ad', ad[0])}<br>name <code>${dv(ad[1])}</code> · adset_id (${LET('Ads', 'adset_id')}) ${refHtml('adset', ad[3])} · campaign_id (${LET('Ads', 'campaign_id')}) ${refHtml('camp', ad[2])}<br>created_time (${LET('Ads', 'created_time')}) <code>${esc(ad[4])}</code>${before(ad[4])}` : '<span class="muted">none found</span>'}</div>
+          <div class="small muted">Ad set evidence: ${esc(bits(r[11], sevL))}<br>Ad evidence: ${esc(bits(r[12], aevL))}</div></div></div>
+      <table class="vtbl sm vcard-d"><thead><tr><th>Field</th><th>Status</th><th>Confidence</th><th>Decision</th><th>Reason</th></tr></thead><tbody>${dec3}</tbody></table></div>`;
+  }
+  /* DOM: render the panel of the active view of a level, hide the others */
+  function renderInv(el, pid, j) {
+    const key = `${pid}|${j}`, S = selOf(pid, j), p = M.byId[pid];
+    el.querySelectorAll(`.vinv-r[data-pl="${key}"]`).forEach(tr => { tr.hidden = true; tr.firstElementChild.innerHTML = ''; });
+    el.querySelectorAll(`.vval[data-pv^="${key}|"]`).forEach(b => { const [, , vw, ci, vi] = b.dataset.pv.split('|'); b.setAttribute('aria-pressed', isPicked(S, +vw, +ci, +vi)); });
+    if (S.vw == null || !hasPick(S, S.vw)) return;
+    const tr = el.querySelector(`.vinv-r[data-pl="${key}"][data-vw="${S.vw}"]`); if (!tr) return;
+    tr.hidden = false;
+    const td = tr.firstElementChild;
+    if (!REC) { td.innerHTML = '<div class="vinv small muted">Loading the records behind these values…</div>'; loadRec().then(() => renderInv(el, pid, j)).catch(e => { td.innerHTML = `<div class="vinv small vnote">${esc(e.message)}</div>`; }); return; }
+    td.innerHTML = invHtml(p, j, S);
+  }
+  const restoreInv = (el, pid) => { for (let j = 0; j < 3; j++) { const S = SEL[`${pid}|${j}`]; if (S && S.vw != null && hasPick(S, S.vw)) renderInv(el, pid, j); } };
+  function invClick(el, e) {
+    const b = e.target.closest('.vval');
+    if (b) {
+      const [pid, j, vw, ci, vi] = b.dataset.pv.split('|'), S = selOf(pid, +j), k = `${vw}:${ci}`, a = S.picks[k] || (S.picks[k] = []);
+      const at = a.indexOf(+vi); if (at >= 0) a.splice(at, 1); else a.push(+vi);
+      S.vw = +vw; S.page = 0; S.rec = null; S.combo = 'sel';
+      renderInv(el, pid, +j); return true;
+    }
+    const a = e.target.closest('[data-ia]'); if (!a) return false;
+    const box = a.closest('.vinv'); if (!box) return false;
+    const [pid, j] = box.dataset.pl.split('|'), S = selOf(pid, +j), act = a.dataset.ia;
+    const listNow = () => { const { Ms, Os, ev, by } = invData(M.byId[pid], +j, S); return (S.combo === 'sel' ? Ms : S.combo === 'oth' ? Os : S.combo === 'all' ? ev.deals : by[S.combo] || []).slice().sort((x, y) => pdr(x)[0] - pdr(y)[0]); };
+    if (act === 'unpick') { const k = `${S.vw}:${a.dataset.ci}`, ar = S.picks[k] || []; S.picks[k] = ar.filter(v => v !== +a.dataset.vi); S.page = 0; S.rec = null; }
+    else if (act === 'clear') { Object.keys(S.picks).filter(k => k.startsWith(S.vw + ':')).forEach(k => { S.picks[k] = []; }); S.rec = null; }
+    else if (act === 'combo') { S.combo = a.dataset.c; S.page = 0; S.rec = null; }
+    else if (act === 'page') S.page = Math.max(0, S.page + +a.dataset.d);
+    else if (act === 'rec') S.rec = +a.dataset.i;
+    else if (act === 'close') S.rec = null;
+    else if (act === 'prev' || act === 'next') { const l = listNow(), at = l.indexOf(S.rec) + (act === 'next' ? 1 : -1); if (at >= 0 && at < l.length) { S.rec = l[at]; S.page = Math.floor(at / PAGE); } }
+    renderInv(el, pid, +j);
+    return true;
   }
   function filters(p, lvs) {
     const R = V().p[p.id]; if (!R) return '';
@@ -252,7 +517,7 @@
       const L = R.lv[LVK[j]];
       if (!L.passes.length && !L.man.length) return `${lvTitle(j, lvs)}<p class="small muted">Nothing to filter: no deal of ${p.id} has a single ${j === 1 ? 'campaign' : 'ad set'} to search under, so the ${LVL[j].toLowerCase()} is not searched.</p>`;
       const req = L.passes.filter(x => x.k === 'req'), alt = L.passes.filter(x => x.k === 'alt');
-      const body = L.passes.map((x, i) => passRows(p, x, i)).join('');
+      const body = L.passes.map((x, i) => passRows(p, x, i, j)).join('');
       const iso = j === 0 ? `<p class="small">${L.others.length || L.outside ? `<b>Closest population.</b> View 1${alt.some(x => x.g === 'pop') ? ' (both paths together)' : ''} leaves ${n(L.pop + L.outside)} rows: the ${n(p.n)} deals of ${p.id}, ${L.others.length ? `${n(L.others.reduce((a, o) => a + o[1], 0))} from other combinations (${L.others.map(([id, c, diff]) => `<b>${id}</b> ${n(c)}${diff.length ? ` – differs in ${diff.map(esc).join(', ')}` : ''}`).join('; ')})` : 'no other combination'}${L.outside ? ` and ${n(L.outside)} rows outside the 4,428 paid-Meta deals` : ''}. Separate them with the checks below.` : `<b>View 1 isolates ${p.id} exactly.</b>`}</p>` : '';
       return `${lvTitle(j, lvs)}${j > 0 ? `<p class="small muted">Searched for ${n(L.rel)} of ${n(p.n)} deals (those with a single ${j === 1 ? 'campaign' : 'ad set'}). ${j === 1 ? 'Start with Ads: an ad ID gives the ad set (G) and campaign (F) in one row; Ad_Sets then confirms name and date for the ad sets it lists.' : 'Ads holds every ad: its row gives ad set (G), campaign (F) and created_time (H).'}</p>` : ''}
         ${req.length + alt.length ? '' : '<p class="small vlim">No filter keeps every deal at this level: the views below are subsets or checks.</p>'}
@@ -430,7 +695,7 @@
   function csv(rows) { const ks = Object.keys(rows[0]); const q = v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v); return [ks.join(',')].concat(rows.map(r => ks.map(k => q(r[k])).join(','))).join('\n'); }
 
   /* ================================================================ render */
-  T.VAL = { render, _m: () => (model(), { M, state, metrics }) };
+  T.VAL = { render, _m: () => (model(), { M, state, metrics }), _r: () => loadRec().then(() => ({ REC, RP, evalView, separators, SEL })) };
   function render(el, opt) {
     model();
     const P = M.P, X = T.data.exceptions, fams = T.data.families;
@@ -454,6 +719,7 @@
       el.querySelector('.pmatrix').innerHTML = head() + (list.map(p => rowHtml(p, mark(p), lvCells(p, jj())).replace('class="pr ', `class="pr ${st.open === p.id ? 'on ' : ''}${pChanged(p) ? 'mine ' : ''}`).replace('aria-expanded="false"', `aria-expanded="${st.open === p.id}"`) + (st.open === p.id ? detail(p) : '')).join('') || '<p class="muted" style="padding:.6rem">No combination matches these filters.</p>') +
         `<div class="pfoot muted small">${list.length} of ${P.length} combinations · ${n(list.reduce((a, p) => a + p.n, 0))} of ${n(N)} deals · ${st.lv === 3 ? 'all levels' : LVL[st.lv].toLowerCase() + ' level'} · click a row to open it</div>`;
       el.querySelector('.vsum-host').innerHTML = summary();
+      if (st.open) restoreInv(el, st.open);
     };
     const famHtml = () => `<div class="fam fh"><span>Family</span><span>Campaign status</span><span>Decision</span><span>Variants</span><span>Deals</span></div>` + fams.map(f => `<details class="vfam"><summary class="fam"><span class="pid">${f.id}</span><span>${esc(f.status)}</span><span class="pdec ${DEC_CLS(f.outcome)}">${esc(f.outcome)}</span><span class="muted">${f.variants.length} variants</span><span><b>${n(f.n)}</b> <small class="muted">${AX.pct(f.n, N)}</small></span></summary>
       <ul class="vul small">${f.variants.map(id => X.find(x => x.id === id)).filter(Boolean).map(x => `<li><b>${x.id}</b> · ${n(x.n)} deals · ${esc(T.patSentence(x.k))}</li>`).join('')}</ul></details>`).join('');
@@ -465,7 +731,9 @@
     const gOf = key => { const [pid, j, k] = key.split('|'); return M.byId[pid].grp[+j].find(g => g.k === k); };
     const set = (key, k, v) => { const g = gOf(key), d = decs(), cur = polOf(g); d[key] = Object.assign(cur, { [k]: v }); if (d[key].conf === g.tier && d[key].act === g.bAct && !d[key].note) delete d[key]; save(); };
     const redrawOpen = () => { const y = window.scrollY; draw(); window.scrollTo(0, y); };
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('tr[data-ia="rec"]')) e.target.click(); });
     el.addEventListener('click', e => {
+      if (invClick(el, e)) return;
       const ch = e.target.closest('.pfilters .chipbtn');
       if (ch) { if (ch.dataset.src) { st.src.has(ch.dataset.src) ? st.src.delete(ch.dataset.src) : st.src.add(ch.dataset.src); ch.classList.toggle('on'); } if (ch.dataset.rej) { st.rej = !st.rej; ch.classList.toggle('on'); } return draw(); }
       const o = e.target.closest('[data-open]');
