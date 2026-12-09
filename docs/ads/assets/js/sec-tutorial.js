@@ -10,7 +10,7 @@
   const CH = [
     { k: 'learn', t: 'Learn', s: 'The data, then the method, step by step' },
     { k: 'reproduce', t: 'Reproduce', s: 'Filter the original sheets yourself' },
-    { k: 'validate', t: 'Validate', s: 'P01–P24: evidence, filters, examples, your call' },
+    { k: 'validate', t: 'Validate', s: 'Every observed combination: evidence, filters, examples, your call' },
     { k: 'experiment', t: 'Experiment', s: 'Change a rule, see which deals move' },
     { k: 'decide', t: 'Decide', s: 'What to recommend, investigate, improve' },
   ];
@@ -327,8 +327,8 @@
       const c = cases[i];
       v.load(c.deal, { kicker: `Case ${i + 1} of ${cases.length} · ${(KIND[c.kind] || [''])[0]}`, title: c.title, lede: c.lede, n: c.n });
       el.querySelectorAll('.case').forEach((b, j) => b.classList.toggle('on', j === i));
-      const p = T.data.patterns.concat(T.data.exceptions).find(x => x.id === c.pat);
-      el.querySelector('.case-repro').innerHTML = `<span class="muted small">Comparable deals: pattern <b>${esc(c.pat)}</b> (${AX.n(p ? p.n : 0)} deals).</span>
+      const p = T.data.patterns.find(x => x.id === c.pat);
+      el.querySelector('.case-repro').innerHTML = `<span class="muted small">Comparable deals: combination <b>${esc(c.pat)}</b> (${AX.n(p ? p.n : 0)} deals).</span>
         <button class="btn sm" data-a="deal">Find this deal in the sheets →</button><button class="btn sm" data-a="pat">Filter the comparable deals →</button>`;
       el.querySelector('.case-repro').onclick = e => {
         const b = e.target.closest('[data-a]'); if (!b) return;
@@ -339,17 +339,17 @@
     el.querySelector('.case-list').addEventListener('click', e => { const b = e.target.closest('.case'); if (b) loadCase(+b.dataset.i); });
     loadCase(0);
   }
-  /* recipe objects for an observed combination / an exception family (on the public Deal_Evidence table) */
+  /* recipe objects for an observed combination (on the public Deal_Evidence table) */
   function patRecipe(p) {
     if (!p) return null;
-    const where = p.where || { c: 'Pattern', op: 'in', v: p.variants || [p.id] };
-    return { id: p.id, title: p.status ? `Exception family ${p.id}: ${p.status}` : `Pattern ${p.id}: ${patSentence(p.k)}`, book: 'ev', sheet: 'Deal_Evidence', where,
-      expect: { rows: p.n }, show: ['Deal', 'Pattern'].concat(TS().cols(where)), why: p.status ? 'Rare variants consolidated by campaign status (observed evidence).' : 'Every dimension of the combination is a column of the derived evidence table.' };
+    const where = p.where || { c: 'Pattern', op: 'eq', v: p.id };
+    return { id: p.id, title: `Combination ${p.id}: ${patSentence(p.k)}`, book: 'ev', sheet: 'Deal_Evidence', where,
+      expect: { rows: p.n }, show: ['Deal', 'Pattern'].concat(TS().cols(where)), why: 'Every dimension of the combination is a column of the derived evidence table.' };
   }
   const TS = () => T.TS;
 
   /* ================================================================ 4 · PATTERNS */
-  const CONTACT = { d1: ['Contact, ≤ 1 day', '●'], late: ['Contact, > 1 day', '◐'], first: ['Deal before contact', '◑'], none: ['No contact', '○'] };
+  const CONTACT = { d1: ['Contact within 24 h', '●'], d7: ['Contact 1–7 days', '◕'], d30: ['Contact 7–30 days', '◑'], o30: ['Contact over 30 days', '◔'], after: ['Contact after deal', '◌'], none: ['No contact', '○'] };
   const NAME = { unique: 'unique', reused: 'reused', unmapped: 'unmapped', blank: 'blank' };
   const DEC = d => /^Proposed High/.test(d) ? 'prop' : /^Proposed/.test(d) ? 'prop med' : d === 'Hold' ? 'held' : 'miss';
   const CHK = { id: 'an ID', name: 'a name only', none: 'nothing usable' };
@@ -359,13 +359,13 @@
     return `${CONTACT[k.contact][0]}; campaign from ${src}${k.name === 'reused' ? ' (the deal\'s campaign name is reused by several campaigns)' : k.name === 'unmapped' ? ' (the campaign name maps to nothing)' : ''}${k.rej ? '; a candidate was created after the deal' : ''} → ${k.status}${kids}. Notebook result: tier ${k.tier}; campaign ${k.outcome.toLowerCase()}${k.reach !== 'none' && k.reach !== 'camp' ? `, proposed down to ${k.reach === 'full' ? 'the ad' : 'the ad set'}` : ''}.`;
   }
   T.patSentence = patSentence;
-  /* Validate → Combinations P01–P24 (tut-validate.js): one row per combination, its analysis directly underneath */
+  /* Validate → Combinations (every observed combination; tut-validate.js): one row per combination, its analysis directly underneath */
   function chPatterns(el) {
     const dot = (on, cls) => `<span class="pdt ${on ? 'on ' + cls : ''}">${on ? '●' : '·'}</span>`;
     const P = T.data.patterns, N = AX.N;
     const rowHtml = (p, mine, lv) => {   // lv: the selected level's tier / decision cells (Validate level tabs)
       const k = p.k;
-      return `<button class="pr ${p.rare ? 'rare' : ''}" role="row" data-p="${p.id}" aria-expanded="false" title="${esc(patSentence(k))}"><span class="pid">${p.id}</span><span class="pc c-${k.contact}">${CONTACT[k.contact][1]} <small>${esc(CONTACT[k.contact][0])}</small></span>
+      return `<button class="pr " role="row" data-p="${p.id}" aria-expanded="false" title="${esc(patSentence(k))}"><span class="pid">${p.id}</span><span class="pc c-${k.contact}">${CONTACT[k.contact][1]} <small>${esc(CONTACT[k.contact][0])}</small></span>
         ${dot(k.src.includes('P'), 'obs')}${dot(k.src.includes('G'), 'inf')}<span class="pn n-${k.name}">${k.src.includes('N') ? '● unique' : esc(NAME[k.name])}</span>
         <span class="pdt ${k.rej ? 'on rej' : ''}">${k.rej ? '✕' : '·'}</span><span class="pst">${esc(k.status)}</span>
         <span class="pdepth">${['c', 's', 'a'].map((x, j) => `<i class="${k.depth.length > j && k.depth !== '-' ? 'on' : ''}">${'CSA'[j]}</i>`).join('')}</span><span class="pck" title="Evidence under the ad set · under the ad">${[k.sk, k.ak].map(x => ({ id: 'ID', name: 'name', none: '–' })[x]).join(' · ')}</span>
@@ -373,7 +373,7 @@
         <span class="preach">${({ full: 'ad', cas: 'ad set', camp: 'campaign', none: '—' })[(lv && lv.reach) || k.reach]}</span>
         <span class="pn2"><span class="pbar"><i style="width:${Math.max(1.5, 100 * p.n / P[0].n).toFixed(1)}%"></i></span><b>${AX.n(p.n)}</b><small>${AX.pct(p.n, N)}</small></span><span class="pw">${p.won || ''}</span></button>`;
     };
-    el.innerHTML = `<p class="ch-sub">The 24 observed-evidence combinations (formed from the evidence only; confidence and decision are results shown beside them) that cover ${AX.pct(P.slice(0, 24).reduce((a, p) => a + p.n, 0), N)} of deals. Pick a level (Campaign, Ad set, Ad or all three) and open a combination: why it matters, Filter by values for your original worksheets, real example deals, the notebook's reasoning per level, and your own decision per level.</p><div class="val-combos"></div>`;
+    el.innerHTML = `<p class="ch-sub">All ${P.length} observed-evidence combinations, ranked by deal count (${AX.n(P.reduce((a, p) => a + p.n, 0))} of ${AX.n(N)} deals: every deal is in exactly one). A combination is formed from the evidence only: contact timing, sources, name status, campaign status, date check, depth found and the kind of ad set / ad evidence. Confidence and decision are results shown beside it, never part of it. Pick a level (Campaign, Ad set, Ad or all three) and open a combination: why it matters, Filter by values for your original worksheets, real example deals, the notebook's reasoning per level, and your own decision per level.</p><div class="val-combos"></div>`;
     T.VAL.render(el.querySelector('.val-combos'), { rowHtml, open: st.valOpen });
   }
 
@@ -559,7 +559,7 @@
   }
   function derivedDoc() {
     const rows = [
-      ['Contact', 'within 1 day / over 1 day / deal first / none', '§3 + §5.7', 'Join the deal to GHL on e-mail (trim + lower-case, exactly one contact). Days = deal created − contact created, both in UTC.', 'UTC from <code>2026-12-07 08:11:39-05:00</code>: <code>=DATEVALUE(LEFT(A2,10))+TIMEVALUE(MID(A2,12,8))-VALUE(MID(A2,20,3))/24</code> (same for GHL <code>Created</code>, which uses a “T”). Days = PD − GHL. Contact = IF(days&lt;0,"deal first",IF(days&lt;=1,"within 1 day","over 1 day")).'],
+      ['Contact', 'within 24 hours / 1-7 days / 7-30 days / over 30 days / contact after deal / no contact', '§3 + §5.7', 'Join the deal to GHL on e-mail (trim + lower-case, exactly one contact). Days = deal created − contact created, both in UTC.', 'UTC from <code>2026-12-07 08:11:39-05:00</code>: <code>=DATEVALUE(LEFT(A2,10))+TIMEVALUE(MID(A2,12,8))-VALUE(MID(A2,20,3))/24</code> (same for GHL <code>Created</code>, which uses a “T”). Days = PD − GHL. Contact = IF(no unique contact,"no contact",IF(days&lt;0,"contact after deal",IF(days&lt;=1,"within 24 hours",IF(days&lt;=7,"1-7 days",IF(days&lt;=30,"7-30 days","over 30 days"))))).'],
       ['Days_contact_to_deal', 'number', '§5.7', 'As above, rounded to 0.01 days.', 'As above.'],
       ['Ev_Pipedrive_ID', 'yes / no', '§5.5 recover_ids', 'A recognised campaign (or a parent derived from an ad set / ad ID) in the deal\'s own fields or its Referral URL parameters, without internal conflict.', 'Keyword / UTM fields or URL parameters looked up in Meta Campaigns / Ad_Sets / Ads (COUNTIF ≥ 1).'],
       ['Ev_GHL_ID', 'yes / no', '§4 recover_ids', 'The same on the matched contact: campaign_id, utm_id / h_ad_id / fbc_id in landing_page, or IDs in UTM fields.', 'REGEXEXTRACT(landing_page,"utm_id=(\\d+)") then COUNTIF in Campaigns.'],
@@ -570,8 +570,8 @@
       ['Depth', 'none / campaign / ad set / ad', '§5.14–5.16', 'How far down the hierarchy a consistent candidate was found.', ''],
       ['Tier_*, Dec_*, Reason_campaign', 'High / Medium / Review / Unresolved; ledger decision', '§6.1 / §6.2', 'Exactly the review ledger values (04_all_field_decisions.csv).', 'Import the ledger CSV and filter by Deal_ID.'],
       ['Adset_evidence / Ad_evidence', 'ID / name only / none', '§5.15–5.16', 'The kind of evidence under the candidate ad set / ad: an ID (Pipedrive or GHL), only a name, or nothing usable (including conflicts).', 'From the ledger Evidence_source of the Ad set / Ad rows.'],
-      ['Contact_origin', 'yes / no', 'tutorial', 'The contact is older than the one-day window and its ID and the deal\'s campaign name agree (Campaign_status = GHL and name agreement, Contact = over 1 day).', 'Filter Contact = over 1 day and Campaign_status = GHL and name agreement.'],
-      ['Pattern', 'P## / X##', 'tutorial', 'The observed combination of the evidence dimensions above: contact timing, sources, name status, campaign status, date check, depth and the ad set / ad evidence. Confidence and decision are results and never form a combination.', ''],
+      ['Contact_origin', 'yes / no', 'tutorial', 'The contact is older than the one-day window and its ID and the deal\'s campaign name agree (Campaign_status = GHL and name agreement, Contact = 1-7 days / 7-30 days / over 30 days).', 'Filter Contact is one of 1-7 days, 7-30 days, over 30 days and Campaign_status = GHL and name agreement.'],
+      ['Pattern', `P001 … P${String(T.data.patterns.length).padStart(3, '0')}`, 'tutorial', 'The observed combination (every one is listed, ranked by deal count; there is no top-N cut and no exception list) of the evidence dimensions above: contact timing, sources, name status, campaign status, date check, depth and the ad set / ad evidence. Confidence and decision are results and never form a combination.', ''],
       ['Exp_* / Exp_*_fields', 'decision / count', 'tutorial (hypothetical)', 'The campaign decision and number of proposed fields if one rule is changed (see Experiment). Not notebook outputs.', ''],
       ['Exp_co_changed', 'count', 'tutorial (hypothetical)', 'Fields whose decision differs under the Contact Origin alternative (Experiment).', ''],
     ];
@@ -592,7 +592,7 @@
       'Select a combination, check it in your original sheets and on real deals, and record whether you agree with the notebook.') +
       `<div class="subnav"><span class="seg-v"></span></div><div class="val-body"></div>`;
     const draw = () => { const b = el.querySelector('.val-body'); b.innerHTML = ''; ({ cases: chCases, patterns: chPatterns, figures: chFigures })[st.val](b); };
-    AX.seg(el.querySelector('.seg-v'), [['patterns', 'Combinations P01–P24'], ['cases', `Guided cases (${T.data.cases.length - 1})`], ['figures', 'Notebook figures']], st.val, v => { st.val = v; draw(); });
+    AX.seg(el.querySelector('.seg-v'), [['patterns', `Combinations (${T.data.patterns.length})`], ['cases', `Guided cases (${T.data.cases.length - 1})`], ['figures', 'Notebook figures']], st.val, v => { st.val = v; draw(); });
     draw();
   }
   function chFigures(el) {
@@ -688,7 +688,7 @@
     const highDeals = count(r => ['campaign', 'adset', 'ad', 'click', 'referral'].some(f => dv(r, 'Dec_' + f) === 'Proposed High'));
     const medCamp = count(r => dv(r, 'Dec_campaign') === 'Proposed Medium');
     const medGhlOnly = count(r => dv(r, 'Dec_campaign') === 'Proposed Medium' && dv(r, 'Campaign_status') === 'GHL evidence only');
-    const medOld = count(r => dv(r, 'Dec_campaign') === 'Proposed Medium' && dv(r, 'Campaign_status') === 'GHL and name agreement' && dv(r, 'Contact') !== 'within 1 day');
+    const medOld = count(r => dv(r, 'Dec_campaign') === 'Proposed Medium' && dv(r, 'Campaign_status') === 'GHL and name agreement' && dv(r, 'Contact') !== 'within 24 hours');
     const highAgree = count(r => dv(r, 'Dec_campaign') === 'Proposed High' && dv(r, 'Campaign_status') === 'GHL and name agreement');
     const highDirect = count(r => dv(r, 'Dec_campaign') === 'Proposed High' && dv(r, 'Campaign_status') === 'Direct Pipedrive evidence');
     const nameOnly = count(r => dv(r, 'Campaign_status') === 'Exact name evidence only');

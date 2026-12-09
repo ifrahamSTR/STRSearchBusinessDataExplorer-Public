@@ -1,4 +1,4 @@
-/* Ads Explorer tutorial · Validate → Combinations P01–P24, level by level (Campaign · Ad set · Ad · All levels).
+/* Ads Explorer tutorial · Validate → Combinations (every observed evidence combination, P001 onward), level by level (Campaign · Ad set · Ad · All levels).
    One row per combination; opening it shows, for the selected level: 1 key analytics, 2 "Filter by values" passes for the
    ORIGINAL worksheets as they are, 3 representative deals, 4 decision reasoning, 5 your decision per level and subgroup
    (confidence + action + note) with its hypothetical impact.
@@ -24,11 +24,17 @@
   const FL = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', click: 'Click ID', referral: 'Referral URL' };
   const CONFS = ['High', 'Medium', 'Review', 'Unresolved'];
   const ACTS = { propose: 'Propose', hold: 'Hold for review', reject: 'Reject', unres: 'Unresolved (no candidate)' };
-  const LS = 'ads-tut-validate-decisions-v2', LS1 = 'ads-tut-validate-decisions-v1';
+  /* Saved decisions are keyed by combination ID, and the IDs are assigned by rank. They are therefore stored with a fingerprint of the
+     grouping they were made on: after the grouping changes (this release replaced P01–P24 + exceptions with one list of every
+     observed combination) older saves are ignored and removed, so they can never attach to a newly assigned ID. */
+  const LS = 'ads-tut-validate-decisions-v3', OLD_LS = ['ads-tut-validate-decisions-v1', 'ads-tut-validate-decisions-v2', 'ads-tut-validate-decisions-v2-co'];
+  const gsig = () => { let h = 5381; const s = T.data.patterns.map(p => `${p.id}:${p.n}:${p.k.contact}${p.k.src}${p.k.name}${p.k.status}${p.k.rej}${p.k.depth}${p.k.sk}${p.k.ak}`).join('|'); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${T.data.patterns.length}.${(h >>> 0).toString(36)}`; };
+  let CLEARED = 0;                              // saved decisions discarded because they belonged to an older grouping
+  const purge = () => { try { OLD_LS.forEach(k => { const v = localStorage.getItem(k); if (v) { try { CLEARED += Object.keys(JSON.parse(v)).length; } catch (e) { CLEARED++; } localStorage.removeItem(k); } }); } catch (e) { /* private mode */ } };
   let BASIS = 'nb';                         // 'nb' = the notebook (baseline) · 'co' = Contact Origin (alternative)
   const BAS = { nb: 'Notebook', co: 'Contact Origin' };
   const lsKey = () => BASIS === 'co' ? LS + '-co' : LS;
-  const CONTACT = { d1: 'contact ≤ 1 day before the deal', late: 'contact > 1 day before the deal', first: 'deal before contact', none: 'no contact' };
+  const CONTACT = { d1: 'contact within 24 hours before the deal', d7: 'contact 1–7 days before', d30: 'contact 7–30 days before', o30: 'contact over 30 days before', after: 'contact created after the deal', none: 'no contact' };
   const n = AX.n, N = AX.N;
   const HM = t => t === 'High' || t === 'Medium';
 
@@ -39,7 +45,7 @@
     const ev = T.data.evidence, ci = Object.fromEntries(ev.cols.map((c, i) => [c, i]));
     const pat = {}, conf = {};
     ev.rows.forEach(r => { pat[r[0]] = ev.dict.Pattern[r[ci.Pattern]]; conf[r[0]] = ev.dict.Confidence[r[ci.Confidence]]; });
-    const P = T.data.patterns.slice(0, 24);
+    const P = T.data.patterns;
     const byId = Object.fromEntries(P.map(p => [p.id, p]));
     const pb = V().pb, cd = D.codes, CO = basis === 'co' ? V().co : null, RS = cd.reason.concat(CO ? CO.rs : []);
     P.forEach(p => { p.deals = []; });
@@ -141,19 +147,22 @@
   const TOT = () => TOTc || (TOTc = M.deals.reduce((t, d) => { if (d.q) t.q++; if (d.w) t.w++; return t; }, { q: 0, w: 0 }));
 
   /* ================================================================ decisions (local only) */
-  const load = () => { try { return JSON.parse(localStorage.getItem(lsKey())) || null; } catch (e) { return null; } };
+  const load = () => {
+    try {
+      const o = JSON.parse(localStorage.getItem(lsKey()));
+      if (o && o.sig === gsig() && o.d) return o.d;
+      if (o) { CLEARED += Object.keys(o.d || o).length; localStorage.removeItem(lsKey()); }
+    } catch (e) { /* none */ }
+    return null;
+  };
   let DEC = null;
   function decs() {
     if (DEC) return DEC;
-    DEC = load();
-    if (!DEC && BASIS === 'co') DEC = {};
-    if (!DEC) {   // migrate the earlier combination-level choices to the campaign level
-      DEC = {};
-      try { const o = JSON.parse(localStorage.getItem(LS1)) || {}; Object.entries(o).forEach(([pid, x]) => { const p = M.byId[pid]; if (p) DEC[keyOf(pid, 0, p.grp[0][0].k)] = x; }); } catch (e) { /* none */ }
-    }
+    purge();
+    DEC = load() || {};
     return DEC;
   }
-  const save = () => { try { localStorage.setItem(lsKey(), JSON.stringify(DEC)); } catch (e) { /* private mode */ } };
+  const save = () => { try { localStorage.setItem(lsKey(), JSON.stringify({ sig: gsig(), d: DEC })); } catch (e) { /* private mode */ } };
   const polOf = g => { const x = decs()[keyOf(g.p, g.j, g.k)]; return { conf: (x && x.conf) || g.tier, act: (x && x.act) || g.bAct, note: (x && x.note) || '' }; };
   const changed = g => { const x = polOf(g); return x.conf !== g.tier || x.act !== g.bAct; };
   const groupsOf = p => p.grp.flat().map(g => Object.assign(g, { p: p.id }));
@@ -392,7 +401,7 @@
     return { exact: exact.slice(0, 3), part: exact.length ? [] : part.slice(0, 1) };
   }
   const DIMLAB = ['contact timing', 'Pipedrive ID evidence', 'GHL ID evidence', 'unique-name evidence', 'campaign-name status', 'campaign status', 'date check', 'depth found', 'ad set evidence', 'ad evidence'];
-  const CTL = { d1: 'within 1 day', late: 'over 1 day', first: 'deal first', none: 'none' }, DEPL = { csa: 'ad', cs: 'ad set', c: 'campaign', '-': 'none' };
+  const CTL = { d1: 'within 24 hours', d7: '1-7 days', d30: '7-30 days', o30: 'over 30 days', after: 'contact after deal', none: 'no contact' }, DEPL = { csa: 'ad', cs: 'ad set', c: 'campaign', '-': 'none' };
   const EVL = { id: 'an ID', name: 'a name only', none: 'nothing usable' };
   const dimsOf = k => [CTL[k.contact], k.src.includes('P') ? 'yes' : 'no', k.src.includes('G') ? 'yes' : 'no', k.src.includes('N') ? 'yes' : 'no', k.name, k.status, k.rej ? 'yes' : 'no', DEPL[k.depth], EVL[k.sk], EVL[k.ak]];
   const MANUAL = () => [
@@ -407,7 +416,7 @@
     `Does the deal's Keyword (ad set name) match a row in Ad_Sets, or does the contact carry an ad set ID (${LET('GHL_Contacts', 'adset_id')})? An ID, a name only, or nothing`,
     `Does the deal's UTM_Content (ad name) match a row in Ads, or does the contact carry an ad ID (${LET('GHL_Contacts', 'ad_id')})? An ID, a name only, or nothing`,
   ];
-  const allPat = () => T.data.patterns.concat(T.data.exceptions);
+  const allPat = () => T.data.patterns;
 
   /* ---- panel */
   const PAGE = 8;
@@ -709,7 +718,7 @@
         <table class="vtbl sm imp"><thead><tr><th>Coverage and fields</th><th class="r">Original notebook</th><th class="r">Contact Origin</th><th class="r">Δ</th></tr></thead><tbody>${impactRows(b, NB0, tot, null, true)}</tbody></table>
         <p class="small muted">${n(orgN)} deals rest on the contact the deal came from (an older contact whose ID and campaign name agree: campaign stays Medium, labelled Contact Origin); ${n(chgd)} of them also gain an ad set and an ad because the contact's own IDs follow the accepted campaign. Click ID and Referral URL keep the notebook outcome; conflicts, creation-date checks, hierarchy checks and existing-field protection are unchanged. Your choices below are compared with both.</p></div>` : '';
     const noted = M.P.flatMap(p => groupsOf(p).filter(g => polOf(g).note && !changed(g)));
-    return `<div class="card vsum">${coCard}<div class="vsum-h"><div><h3>Your decisions across P01–P24 <span class="muted small">· ${BAS[BASIS]} basis</span></h3>
+    return `<div class="card vsum">${coCard}<div class="vsum-h"><div><h3>Your decisions across all ${M.P.length} combinations <span class="muted small">· ${BAS[BASIS]} basis</span></h3>
         <p class="sub">${list.length ? `${list.length} choice${list.length > 1 ? 's' : ''} changed: ${list.map(({ p, g, x }) => `<button class="chipbtn on" data-open="${p.id}" data-lv="${g.j}">${p.id} · ${LVL[g.j]}${p.grp[g.j].length > 1 ? ` (${esc(STS(g.st))})` : ''} → ${esc(ACTS[x.act])}${x.conf !== g.tier ? ' · ' + esc(x.conf) : ''}</button>`).join(' ')}` : `No changes yet: every combination follows the ${BASIS === 'co' ? 'Contact Origin basis' : 'notebook'}. Open a combination, pick a level and use section 5.`}${noted.length ? ` · ${noted.length} note${noted.length > 1 ? 's' : ''} on unchanged choices` : ''}</p>
         <p class="small muted">Hypothetical re-tally of the ${BASIS === 'co' ? 'Contact Origin' : "notebook's"} field-level outcomes. Nothing is re-matched, approved or written. Saved in this browser only (separately for each basis).</p></div>
         <div class="vsum-a"><button class="btn sm" data-a="copy">Copy summary</button><button class="btn sm" data-a="csv">Download CSV</button><button class="btn sm" data-a="json">Download JSON</button><button class="btn sm" data-a="resetall" ${list.length || noted.length ? '' : 'disabled'}>Reset all</button></div></div>
@@ -729,7 +738,7 @@
     const pt = (a, d) => (100 * a / d).toFixed(1) + '%';
     const sg = r => (M.byId[r.id].grp[LVL.indexOf(r.level)].length > 1 ? ` (${r.subgroup})` : '');
     return [`Ads attribution: proposed changes to the ${BASIS === 'co' ? 'Contact Origin (alternative basis)' : 'notebook'} decisions, by level (hypothetical; nothing approved or written)`, '',
-      rows.length ? rows.map(r => `- ${r.id} · ${r.level}${sg(r)} (${r.deals} deals): ${BASIS === 'co' ? 'Contact Origin' : 'notebook'} ${r.basis_confidence} / ${r.basis_decision} → mine ${r.your_confidence} / ${r.your_action}${r.changed ? ` [fields ${r.fields_delta >= 0 ? '+' : ''}${r.fields_delta}; coverage campaign ${r.campaign_coverage_delta >= 0 ? '+' : ''}${r.campaign_coverage_delta}, ad set ${r.adset_coverage_delta >= 0 ? '+' : ''}${r.adset_coverage_delta}, ad ${r.ad_coverage_delta >= 0 ? '+' : ''}${r.ad_coverage_delta}]` : ' [unchanged]'}${r.note ? ` — ${r.note}` : ''}`).join('\n') : '- No changes: I agree with the notebook on P01–P24 at every level.', '',
+      rows.length ? rows.map(r => `- ${r.id} · ${r.level}${sg(r)} (${r.deals} deals): ${BASIS === 'co' ? 'Contact Origin' : 'notebook'} ${r.basis_confidence} / ${r.basis_decision} → mine ${r.your_confidence} / ${r.your_action}${r.changed ? ` [fields ${r.fields_delta >= 0 ? '+' : ''}${r.fields_delta}; coverage campaign ${r.campaign_coverage_delta >= 0 ? '+' : ''}${r.campaign_coverage_delta}, ad set ${r.adset_coverage_delta >= 0 ? '+' : ''}${r.adset_coverage_delta}, ad ${r.ad_coverage_delta >= 0 ? '+' : ''}${r.ad_coverage_delta}]` : ' [unchanged]'}${r.note ? ` — ${r.note}` : ''}`).join('\n') : '- No changes: I agree with the notebook on all ${M.P.length} combinations at every level.', '',
       `Combined impact (${BASIS === 'co' ? 'Contact Origin' : 'notebook'} → mine):`,
       `- Proposed fields: ${b.fields} → ${m.fields} (High ${b.H} → ${m.H}, Medium ${b.M} → ${m.M})`,
       `- Coverage: campaign ${b.cov[0]} (${pt(b.cov[0], N)}) → ${m.cov[0]} (${pt(m.cov[0], N)}); ad set ${b.cov[1]} → ${m.cov[1]}; ad ${b.cov[2]} → ${m.cov[2]}; full hierarchy ${b.full} → ${m.full}`,
@@ -746,15 +755,13 @@
   function render(el, opt) {
     model();
     let P = M.P;
-    const X = T.data.exceptions, fams = T.data.families;
     const st = { open: null, lv: 0, contact: 'all', outcome: 'all', src: new Set(), rej: false };
     const rowHtml = opt.rowHtml;
     el.innerHTML = `<div class="vsum-host"></div>
       <div class="card tcard"><div class="pfilters"><span class="pf"><span class="pfl">Level</span><span class="seg-l"></span></span><span class="pf"><span class="pfl">Contact</span><span class="seg-c"></span></span><span class="pf"><span class="pfl">Decision</span><span class="seg-o"></span></span>
           <span class="pf"><span class="pfl">Evidence</span>${['P', 'G', 'N'].map(x => `<button class="chipbtn" data-src="${x}">${({ P: 'Pipedrive ID', G: 'GHL ID', N: 'Unique name' })[x]}</button>`).join('')}<button class="chipbtn" data-rej="1">Date rejected</button></span>
           <span class="pf"><span class="pfl">Basis</span><span class="seg-b"></span></span><span class="pf vkey">${hasKey() ? '<span class="okc small">✓ private key loaded</span>' : '<label class="btn sm">Load private key…<input type="file" accept=".json" hidden></label>'}</span></div>
-        <div class="pmatrix" role="table"></div>
-        <details class="more"><summary>Rare exceptions: ${X.length} variants in ${fams.length} families (${n(X.reduce((a, p) => a + p.n, 0))} deals), secondary to P01–P24</summary><div class="more-body"><div class="fams"></div></div></details></div>`;
+        <div class="pmatrix" role="table"></div></div>`;
     const lvs = () => st.lv === 3 ? [0, 1, 2] : [st.lv];
     const jj = () => st.lv === 3 ? 0 : st.lv;
     const head = () => `<div class="pr ph" role="row"><span>#</span><span>Contact</span><span title="Pipedrive ID">PD</span><span title="GHL ID">GHL</span><span title="Campaign name on the deal">Name</span><span title="Candidate created after the deal">Date</span><span>Campaign evidence</span><span title="Candidates found: campaign / ad set / ad">Depth</span><span title="Evidence under the ad set · under the ad">Child evidence</span><span>${st.lv === 3 ? 'Campaign' : LVL[st.lv]} tier</span><span>${st.lv === 3 ? 'Campaign' : LVL[st.lv]} decision</span><span title="Fields proposed">Proposed to</span><span>Deals</span><span title="Won deals">Won</span></div>`;
@@ -766,16 +773,13 @@
       const list = P.filter(pass);
       el.querySelector('.pmatrix').innerHTML = head() + (list.map(p => rowHtml(p, mark(p), lvCells(p, jj())).replace('class="pr ', `class="pr ${st.open === p.id ? 'on ' : ''}${pChanged(p) ? 'mine ' : ''}`).replace('aria-expanded="false"', `aria-expanded="${st.open === p.id}"`) + (st.open === p.id ? detail(p) : '')).join('') || '<p class="muted" style="padding:.6rem">No combination matches these filters.</p>') +
         `<div class="pfoot muted small">${list.length} of ${P.length} combinations · ${n(list.reduce((a, p) => a + p.n, 0))} of ${n(N)} deals · ${st.lv === 3 ? 'all levels' : LVL[st.lv].toLowerCase() + ' level'} · click a row to open it</div>`;
-      el.querySelector('.vsum-host').innerHTML = summary();
+      el.querySelector('.vsum-host').innerHTML = (CLEARED ? `<p class="small vnote vcleared">${n(CLEARED)} saved decision${CLEARED === 1 ? '' : 's'} from the previous combination grouping ${CLEARED === 1 ? 'was' : 'were'} cleared: the combinations were renumbered, so an old choice could have attached to a different one.</p>` : '') + summary();
       if (st.open) restoreInv(el, st.open);
     };
-    const famHtml = () => `<div class="fam fh"><span>Family</span><span>Campaign status</span><span>Decision</span><span>Variants</span><span>Deals</span></div>` + fams.map(f => `<details class="vfam"><summary class="fam"><span class="pid">${f.id}</span><span>${esc(f.status)}</span><span class="pdec ${DEC_CLS(f.outcome)}" title="${esc(Object.entries(f.res || {}).map(([a, b]) => `${a}: ${b}`).join(' · '))}">${esc(f.outcome)}</span><span class="muted">${f.variants.length} variants</span><span><b>${n(f.n)}</b> <small class="muted">${AX.pct(f.n, N)}</small></span></summary>
-      <ul class="vul small">${f.variants.map(id => X.find(x => x.id === id)).filter(Boolean).map(x => `<li><b>${x.id}</b> · ${n(x.n)} deals · ${esc(T.patSentence(x.k))}</li>`).join('')}</ul></details>`).join('');
-    el.querySelector('.fams').innerHTML = famHtml();
     AX.seg(el.querySelector('.seg-l'), [['0', 'Campaign'], ['1', 'Ad set'], ['2', 'Ad'], ['3', 'All levels']], String(st.lv), v => { st.lv = +v; draw(); });
     const segL = () => el.querySelectorAll('.seg-l button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === String(st.lv) ? 'true' : 'false'));
     AX.seg(el.querySelector('.seg-b'), [['nb', 'Original notebook'], ['co', 'Contact Origin (alternative)']], BASIS, v => { if (v === BASIS) return; setBasis(v); P = M.P; draw(); });
-    AX.seg(el.querySelector('.seg-c'), [['all', 'All'], ['d1', '≤ 1 day'], ['late', '> 1 day'], ['first', 'Deal first'], ['none', 'None']], 'all', v => { st.contact = v; draw(); });
+    AX.seg(el.querySelector('.seg-c'), [['all', 'All'], ['d1', '≤ 24 h'], ['d7', '1–7 d'], ['d30', '7–30 d'], ['o30', '> 30 d'], ['after', 'After deal'], ['none', 'No contact']], 'all', v => { st.contact = v; draw(); });
     AX.seg(el.querySelector('.seg-o'), [['all', 'All'], ['prop', 'Proposed'], ['Hold', 'Hold'], ['Unresolved', 'Unresolved']], 'all', v => { st.outcome = v; draw(); });
     const gOf = key => { const [pid, j, k] = key.split('|'); return M.byId[pid].grp[+j].find(g => g.k === k); };
     const set = (key, k, v) => { const g = gOf(key), d = decs(), cur = polOf(g); d[key] = Object.assign(cur, { [k]: v }); if (d[key].conf === g.tier && d[key].act === g.bAct && !d[key].note) delete d[key]; save(); };

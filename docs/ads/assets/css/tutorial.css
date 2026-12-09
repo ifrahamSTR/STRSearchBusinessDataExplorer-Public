@@ -331,7 +331,7 @@
 
 /* ---------------------------------------------------------------- patterns */
 .covbar { display: flex; height: 16px; border-radius: 5px; overflow: hidden; background: var(--surface-sunken); gap: 2px; }
-.cv.main { background: var(--seq-5); } .cv.rare { background: var(--series-2); } .cv.exc { background: var(--chart-deemph); }
+.cv.main { background: var(--seq-5); }
 .covleg { display: flex; flex-wrap: wrap; gap: .3rem 1.3rem; font-size: .8rem; color: var(--ink-2); margin: .5rem 0 .9rem; }
 .covleg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: .35rem; vertical-align: -1px; }
 .pfilters { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; margin-bottom: .7rem; }
@@ -346,11 +346,10 @@
 .pr.on { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
 .pr:focus-visible { outline: 2px solid var(--focus); }
 .pr.ph { cursor: default; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); border-bottom: 1px solid var(--border-strong); border-radius: 0; }
-.pr.rare .pid::after { content: " ◆"; color: var(--series-2); }
 .pid { font-family: var(--mono); font-size: .72rem; color: var(--ink-muted); }
 .pc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pc small { color: var(--ink-2); font-size: .72rem; }
-.pc.c-d1 { color: var(--st-inf); } .pc.c-late { color: var(--status-warning-ink); } .pc.c-first { color: var(--status-serious-ink); } .pc.c-none { color: var(--ink-muted); }
+.pc.c-d1 { color: var(--st-inf); } .pc.c-d7, .pc.c-d30, .pc.c-o30 { color: var(--status-warning-ink); } .pc.c-after { color: var(--status-serious-ink); } .pc.c-none { color: var(--ink-muted); }
 .pdt { text-align: center; color: var(--chart-deemph); }
 .pdt.on.obs { color: var(--st-obs); } .pdt.on.inf { color: var(--st-inf); } .pdt.on.rej { color: var(--st-rej); font-weight: 700; }
 .pn { font-size: .72rem; color: var(--ink-muted); } .pn.n-reused { color: var(--st-conf); font-weight: 600; }
@@ -545,11 +544,6 @@
 .pr-why { margin: .3rem 0 .5rem; font-size: .86rem; }
 .pr-logic { font-size: .76rem; max-height: 170px; overflow: auto; }
 .pr-act { display: grid; gap: .4rem; }
-.fams { display: grid; gap: .2rem; }
-.fam { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 50px minmax(0, 1.4fr) minmax(0, 1fr) 140px 110px; gap: .6rem; padding: .3rem .5rem; border-radius: 6px; font-size: .8rem; align-items: center; }
-.fam:hover, .fam.on { background: var(--surface-2); }
-.fam.on { box-shadow: inset 2px 0 0 var(--accent); }
-.fam.fh { cursor: default; font-size: .68rem; font-weight: 700; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
 .figs td { vertical-align: middle; }
 .figs .r, .pol .r, .trs .r { text-align: right; font-variant-numeric: tabular-nums; }
 .figs .sumrow td { border-top: 2px solid var(--border-strong); font-weight: 600; }
@@ -584,7 +578,7 @@
 .dec-sum { width: 100%; box-sizing: border-box; font-family: var(--mono); font-size: .76rem; line-height: 1.5; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-sunken); color: var(--ink); resize: vertical; }
 @media (max-width: 1100px) { .rp-main { grid-template-columns: 1fr; } .rp-lib { position: static; max-height: 360px; } .pr-strip { grid-template-columns: 1fr; } .simrow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-/* Validate → Combinations P01–P24 (tut-validate.js) */
+/* Validate → Combinations (every observed combination; tut-validate.js) */
 .vsum { margin-bottom: 1rem; }
 .vsum-h { display: flex; gap: 1rem; justify-content: space-between; align-items: flex-start; }
 .vsum-h h3 { margin: 0 0 .2rem; }
@@ -642,9 +636,6 @@ code.vk { font-size: .7rem; }
 .vctl .vbase { margin-bottom: .45rem; }
 .vfld { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: .5rem; align-items: center; font-size: .8rem; margin: .3rem 0; max-width: 460px; }
 .vfld select, .vfld input { font: inherit; font-size: .8rem; padding: .25rem .4rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); }
-.vfam > summary { list-style: none; }
-.vfam > summary::-webkit-details-marker { display: none; }
-.vfam[open] > summary { background: var(--surface-2); }
 /* level tabs (Campaign · Ad set · Ad · All levels) */
 .pdec-w { min-width: 0; }
 .vmix { font-size: .62rem; font-weight: 700; color: var(--ink-muted); border: 1px solid var(--border-strong); border-radius: 999px; padding: 0 .25rem; margin-left: .2rem; cursor: help; }
