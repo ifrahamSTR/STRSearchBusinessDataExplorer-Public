@@ -3,7 +3,12 @@
    consolidation, 6.1 tiers, 6.2 proposal guardrails). It reads each deal's ORIGINAL inputs from the tutorial
    data and must reproduce the notebook's actual outcome; tut_validate.mjs checks every deal at build time
    and the tutorial re-checks the published examples in the browser.
-   Options turn rules off for hypothetical experiments; with no options the result is the notebook's. */
+   Options turn rules off for hypothetical experiments; with no options the result is the notebook's.
+   Option contactOrigin (an explicitly labelled ALTERNATIVE, never the baseline): when stronger deal-level evidence is not
+   available, attribution may rest on the contact the deal came from. (a) ID + name agreement from a contact older than the
+   window stays Medium and is labelled "Contact origin"; (b) the contact's own ad set / ad IDs (same landing record as the
+   accepted campaign) are no longer held for the contact's age. Conflicts, creation-date checks, hierarchy checks, existing
+   fields and the Click ID / Referral URL rules are untouched. */
 (function (root) {
   'use strict';
 
@@ -94,6 +99,9 @@
       if (cs === 'GHL evidence only' && within) cf = 'Medium - GHL ID within 1 day';
       if (cs === 'GHL and name agreement') cf = 'Medium - GHL and name agreement';
       if (cs === 'GHL and name agreement' && within) cf = 'High - GHL, name and timing';
+      /* contact origin: the contact existed before the deal, outside the window; ID and the deal's own campaign name agree */
+      const origin = !!opt.contactOrigin && cs === 'GHL and name agreement' && days != null && days > W;
+      if (origin) cf = 'Medium - Contact origin (GHL ID + name)';
       if (cs === 'Direct Pipedrive evidence') cf = 'High - direct Pipedrive ID';
       if (dateConflict && cc != null) cf = 'Review - rejected temporal evidence';
       if (/conflict/i.test(cs)) cf = 'Review - ID conflict';
@@ -179,17 +187,25 @@
 
       /* -- 6.1 tiers */
       const ctier = cf.split(' - ')[0];
-      const childTier = (st, parentTier, available) => {
+      /* contact origin, child IDs: the contact's own landing record names the accepted campaign, was created before the deal
+         (days >= 0) and holds no ID conflict: its ad set / ad IDs describe the same interaction, so the contact's age
+         no longer holds them (they are Medium, labelled Contact origin) */
+      const sameContact = !!opt.contactOrigin && !!Gr && gConflict === false && cc != null && Gr.res.campaign === cc && days != null && days >= 0;
+      const viaOrigin = [false, false, false, false, false];
+      const childTier = (st, parentTier, available, slot) => {
         let t = 'Unresolved';
         if (available) t = 'Review';
         if (available && ['High', 'Medium'].includes(parentTier) && st === 'GHL ID evidence' && within) t = 'Medium';
+        if (available && ['High', 'Medium'].includes(parentTier) && st === 'GHL ID evidence' && !within && sameContact) { t = 'Medium'; viaOrigin[slot] = true; }
         if (available && ['High', 'Medium'].includes(parentTier) && st === 'Direct Pipedrive ID') t = 'Medium';
         if (available && parentTier === 'High' && st === 'Direct Pipedrive ID') t = 'High';
         if (/conflict|ambiguous/i.test(st)) t = 'Review';
         return t;
       };
-      const stier = childTier(S.status, ctier, S.id != null);
-      const atier = childTier(Ad.status, stier, Ad.id != null);
+      const stier = childTier(S.status, ctier, S.id != null, 1);
+      const atier = childTier(Ad.status, stier, Ad.id != null, 2);
+      viaOrigin[0] = origin;
+      out.basis = viaOrigin.map(b => b ? 'Contact origin' : null);   // which fields owe their tier to the contact-origin rule
       const linkTier = (available, src) => {
         let t = 'Unresolved';
         if (available) t = 'Review';
@@ -290,6 +306,7 @@
      tut_validate.mjs). Results are hypothetical and always shown next to the notebook's. */
   make.POLICIES = [
     { k: 'nb', t: 'Notebook rules', o: {}, d: 'The rules as run in the notebook (§6.2). Must equal the review ledger.' },
+    { k: 'co', t: 'Contact Origin', o: { contactOrigin: true }, d: 'Alternative basis when no stronger deal-level evidence exists: an older contact whose ID and name agree stays Medium (“Contact origin”), and that contact\'s own ad set and ad IDs follow the accepted campaign instead of being held for the contact\'s age. Conflicts, dates, hierarchy, existing fields and the Click ID / Referral URL rules are unchanged.' },
     { k: 'w7', t: '7-day contact window', o: { window: 7 }, d: 'Contact evidence counts as this deal\'s click if the contact is up to 7 days older than the deal (notebook: 1 day).' },
     { k: 'w30', t: '30-day contact window', o: { window: 30 }, d: 'As above with 30 days.' },
     { k: 'wany', t: 'Any contact age', o: { window: 3650 }, d: 'Timing ignored: any earlier contact counts as this deal\'s click.' },

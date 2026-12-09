@@ -269,7 +269,7 @@
         ['Medium', 'GHL + name agree (any timing), or GHL ID within 1 day'],
         ['Review', 'Name only, GHL only (late), conflicts, rejected dates'],
         ['Unresolved', 'No candidate']].map(([t, d]) => `<div class="tr ${o.tier[0] === t ? 'on' : ''}"><b>${t}</b><span>${d}</span></div>`).join('')}</div>`;
-      detail = 'Click ID and referral URL are consolidated first (5.20): Pipedrive vs GHL; disagreement = conflict.';
+      detail = 'Click ID and referral URL are consolidated first (5.20): Pipedrive vs GHL; disagreement = conflict.' + (o.basis && o.basis.some(Boolean) ? ` Contact Origin: ${o.basis.map((b, i) => b ? FLAB[FIELD[i]] : null).filter(Boolean).join(', ')} rest on the contact the deal came from (older than the window): Medium, labelled Contact origin; conflicts, dates, hierarchy and existing fields are still enforced.` : '');
     } else if (k === 'decision') {
       o.led.forEach(([st], i) => {
         const f = FIELD[i], key = { campaign: 'p:Campaign_ID', adset: 'p:AdSet_ID', ad: 'p:Ad_ID', click: 'p:Click_ID', referral: 'p:Referral URL' }[f];
@@ -333,6 +333,7 @@
     if (opt.window != null && opt.window !== 1) why.push(opt.window >= 3650 ? 'any contact-to-deal gap accepted' : opt.window < 1 ? 'timing window narrowed to 1 hour' : `timing window widened to ${opt.window} days`);
     if (opt.noHierarchy) why.push('hierarchy restriction removed');
     if (opt.inject != null) why.push('a conflicting campaign ID injected on the contact');
+    if (opt.contactOrigin) why.push('Contact Origin basis: an older, name-consistent contact stays Medium and its own ad set / ad IDs follow the campaign');
     if (a.cs !== b.cs) out.push(`Campaign evidence: <b>${esc(a.cs)}</b> → <b>${esc(b.cs)}</b>.`);
     if (a.cf !== b.cf) out.push(`Confidence: ${esc(a.cf)} → <b>${esc(b.cf)}</b>.`);
     if (a.S.status !== b.S.status) out.push(`Ad set search: ${esc(a.S.status)} → <b>${esc(b.S.status)}</b>${b.S.cands.length > 1 ? ` (${b.S.cands.length} candidates)` : ''}.`);
@@ -450,6 +451,7 @@
       const camps = D.refs.camp.map((c, i) => [i, c]).filter(([i]) => i !== st.base.cc && T.data.ts.camp[i] && T.data.ts.camp[i] <= R.t);
       box.innerHTML = `<div class="exp-h"><b>Experiment.</b> Change an assumption and watch the same rules react. Results are hypothetical; the notebook's decision stays shown for comparison.</div>
         <div class="exp-grid">
+          <label class="tgl"><input type="checkbox" data-o="contactOrigin" ${o.contactOrigin ? 'checked' : ''} ${R.g ? '' : 'disabled'}> Contact Origin basis (alternative)</label>
           <label class="tgl"><input type="checkbox" data-o="dropGhl" ${o.dropGhl ? 'checked' : ''} ${R.g ? '' : 'disabled'}> Remove the GHL contact</label>
           <label class="tgl"><input type="checkbox" data-o="dropPd" ${o.dropPd ? 'checked' : ''}> Remove Pipedrive IDs + URL</label>
           <label class="tgl"><input type="checkbox" data-o="dropName" ${o.dropName ? 'checked' : ''}> Switch off name matching</label>

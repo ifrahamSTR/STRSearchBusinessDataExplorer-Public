@@ -341,7 +341,7 @@
 .chipbtn { font: inherit; font-size: .74rem; font-weight: 600; border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); padding: .2rem .6rem; border-radius: 999px; cursor: pointer; }
 .chipbtn.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--ink-strong); }
 .pmatrix { display: grid; gap: 2px; overflow-x: auto; }
-.pr { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 36px 140px 34px 34px 78px 36px minmax(150px, 1.2fr) 60px 74px 120px 64px minmax(150px, 1fr) 36px; gap: .4rem; align-items: center; padding: .28rem .45rem; border-radius: 7px; font-size: .76rem; min-width: 1080px; cursor: pointer; }
+.pr { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 36px 140px 34px 34px 78px 36px minmax(150px, 1.2fr) 60px 74px 74px 120px 64px minmax(150px, 1fr) 36px; gap: .4rem; align-items: center; padding: .28rem .45rem; border-radius: 7px; font-size: .76rem; min-width: 1160px; cursor: pointer; }
 .pr:not(.ph):hover { background: var(--surface-2); }
 .pr.on { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: inset 3px 0 0 var(--accent); }
 .pr:focus-visible { outline: 2px solid var(--focus); }
@@ -690,3 +690,15 @@ h5.vlvh { margin: .7rem 0 .35rem; font-size: .8rem; text-transform: uppercase; l
 .okc { color: var(--status-good-ink); }
 @media (max-width: 1100px) { .vtiles4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .vcard-g { grid-template-columns: 1fr; } }
 .vrec td:first-child { white-space: nowrap; }
+
+/* Contact Origin alternative basis */
+.pck { font-size: .7rem; color: var(--ink-muted); white-space: nowrap; }
+.co-tag, .hyptag.co { display: inline-block; font-size: .62rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: .05rem .38rem; border-radius: 999px; background: color-mix(in srgb, var(--series-2) 16%, var(--surface)); color: var(--ink); border: 1px solid color-mix(in srgb, var(--series-2) 55%, var(--border)); }
+.co-dot { display: inline-block; font-style: normal; font-size: .55rem; font-weight: 700; line-height: 1; padding: .12rem .28rem; border-radius: 999px; background: color-mix(in srgb, var(--series-2) 22%, var(--surface)); border: 1px solid color-mix(in srgb, var(--series-2) 60%, var(--border)); color: var(--ink); margin-left: .25rem; vertical-align: middle; }
+.vt.co { border-color: color-mix(in srgb, var(--series-2) 55%, var(--border)); }
+.vco { margin: 0 0 1rem; padding: .7rem .8rem; border: 1px solid color-mix(in srgb, var(--series-2) 45%, var(--border)); border-radius: 10px; background: color-mix(in srgb, var(--series-2) 6%, var(--surface)); }
+.vco h4 { margin: 0 0 .45rem; font-size: .9rem; }
+.vwhy.co { border-left: 3px solid var(--series-2); }
+.alt { border-style: dashed; }
+.cotbl td, .cotbl th { font-size: .78rem; }
+.pf-btns { display: inline-flex; gap: .35rem; flex-wrap: wrap; }
