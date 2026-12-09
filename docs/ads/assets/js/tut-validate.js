@@ -9,10 +9,11 @@
    promoted by its parent's choice: it needs its own Propose, its own consistent candidate, a proposed parent, valid dates
    and hierarchy (the notebook's 6.2 guardrails). Nothing is re-matched and nothing is written anywhere. Real IDs and sheet
    links appear only with the private key loaded.
-   Basis: the notebook is always the baseline. "Contact Origin" is an explicitly labelled ALTERNATIVE basis (tut-engine.js
-   option contactOrigin, run on every deal at build time and stored sparsely in tutorial-validate.js): the same model,
-   groups and decisions on top of its per-deal outcomes, always compared with the original notebook. Combinations are formed
-   from observed evidence only; confidence and decision are results shown per level. */
+   Basis: three, always compared with the original notebook. "Revised recovery" (recovery_v2.py: the notebook's own 6.1 / 6.2
+   code on revised ad set / ad / campaign candidates) is the default and the basis the combinations are formed on; "Contact
+   Origin" (tut-engine.js option contactOrigin) is the previous alternative; "Original notebook" is the baseline. Both
+   alternatives are stored sparsely in tutorial-validate.js. Combinations are formed from observed evidence only (as the
+   revised recovery reads it); confidence and decision are results shown per level. */
 (function () {
   'use strict';
   const AX = window.AX, D = AX.D, esc = AX.esc, T = AX.TUT;
@@ -31,9 +32,11 @@
   const gsig = () => { let h = 5381; const s = T.data.patterns.map(p => `${p.id}:${p.n}:${p.k.contact}${p.k.src}${p.k.name}${p.k.status}${p.k.rej}${p.k.depth}${p.k.sk}${p.k.ak}`).join('|'); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return `${T.data.patterns.length}.${(h >>> 0).toString(36)}`; };
   let CLEARED = 0;                              // saved decisions discarded because they belonged to an older grouping
   const purge = () => { try { OLD_LS.forEach(k => { const v = localStorage.getItem(k); if (v) { try { CLEARED += Object.keys(JSON.parse(v)).length; } catch (e) { CLEARED++; } localStorage.removeItem(k); } }); } catch (e) { /* private mode */ } };
-  let BASIS = 'nb';                         // 'nb' = the notebook (baseline) · 'co' = Contact Origin (alternative)
-  const BAS = { nb: 'Notebook', co: 'Contact Origin' };
-  const lsKey = () => BASIS === 'co' ? LS + '-co' : LS;
+  let BASIS = 'rv';                         // 'rv' = revised recovery (default) · 'co' = Contact Origin · 'nb' = the original notebook (baseline)
+  const BAS = { nb: 'Notebook', co: 'Contact Origin', rv: 'Revised recovery' };
+  const BASL = { nb: 'the original notebook', co: 'Contact Origin (previous alternative)', rv: 'the revised recovery' };
+  const ALT = () => BASIS !== 'nb';                 // an alternative basis: always compared with the original notebook
+  const lsKey = () => BASIS === 'nb' ? LS : LS + '-' + BASIS;
   const CONTACT = { d1: 'contact within 24 hours before the deal', d7: 'contact 1–7 days before', d30: 'contact 7–30 days before', o30: 'contact over 30 days before', after: 'contact created after the deal', none: 'no contact' };
   const n = AX.n, N = AX.N;
   const HM = t => t === 'High' || t === 'Medium';
@@ -47,7 +50,8 @@
     ev.rows.forEach(r => { pat[r[0]] = ev.dict.Pattern[r[ci.Pattern]]; conf[r[0]] = ev.dict.Confidence[r[ci.Confidence]]; });
     const P = T.data.patterns;
     const byId = Object.fromEntries(P.map(p => [p.id, p]));
-    const pb = V().pb, cd = D.codes, CO = basis === 'co' ? V().co : null, RS = cd.reason.concat(CO ? CO.rs : []);
+    const pb = V().pb, cd = D.codes, CO = basis === 'co' ? V().co : null, RV = basis === 'rv' ? V().rv : null;
+    const RS = cd.reason.concat(CO ? CO.rs : RV ? RV.rs : []), STC = cd.status.concat(RV ? RV.ss : []);
     P.forEach(p => { p.deals = []; });
     const deals = D.deals.map((r, i) => {
       const d = { i, a: r[C.alias], p: pat[r[C.alias]], cf: conf[r[C.alias]], q: !!r[C.qual], w: !!r[C.won], e: F.map(f => r[C['e_' + f]]), re: F.map(f => r[C['re_' + f]]),
@@ -57,6 +61,11 @@
         d.o = x[0]; d.b = parseInt(x[1], 16);
         d.ti[1] = x[2]; d.de[1] = x[3]; d.re[1] = x[4]; d.e[1] = x[5]; d.ti[2] = x[6]; d.de[2] = x[7]; d.re[2] = x[8]; d.e[2] = x[9];
         if (d.o & 1) d.cf = CO.label;
+      }
+      if (RV) {                                       // Revised recovery: every level from the revised 6.2 ledger; an ad set known only through
+        const y = RV.d[i];                            // its ads is dated by its earliest ad, so promotable bit 8 never applies
+        if (y) { d.cf = RV.cf[y[0]]; d.b = parseInt(y[1], 16); for (let j = 0; j < 3; j++) { const o = 2 + 5 * j; d.st[j] = y[o]; d.ti[j] = y[o + 1]; d.de[j] = y[o + 2]; d.re[j] = y[o + 3]; d.e[j] = y[o + 4]; } }
+        else d.b &= 7;
       }
       d.base = d.e.map(l => l === 0 ? 'x' : l === 1 ? 'H' : l === 2 ? 'M' : '-');
       d.g = LVK.map((f, j) => `${d.st[j]}.${d.ti[j]}.${d.de[j]}`);
@@ -74,7 +83,7 @@
         const m = new Map();
         p.deals.forEach(d => { if (!m.has(d.g[j])) m.set(d.g[j], []); m.get(d.g[j]).push(d); });
         return [...m.entries()].sort((a, b) => b[1].length - a[1].length).map(([k, ds]) => {
-          const dec = cd.decision[ds[0].de[j]], tier = cd.tier[ds[0].ti[j]], st = cd.status[ds[0].st[j]];
+          const dec = cd.decision[ds[0].de[j]], tier = cd.tier[ds[0].ti[j]], st = STC[ds[0].st[j]];
           const re = {}; ds.forEach(d => { const t = RS[d.re[j]]; re[t] = (re[t] || 0) + 1; });
           const prom = ds.filter(d => d.b & (1 << j)).length, prop = ds.filter(d => d.base[j] === 'H' || d.base[j] === 'M').length;
           return { k, j, p: p.id, ds, n: ds.length, dec, tier, st, re, prom, prop, q: ds.filter(d => d.q).length, w: ds.filter(d => d.w).length, org: ds.filter(d => (d.o >> j) & 1).length,
@@ -83,7 +92,8 @@
         });
       });
     });
-    M = { P, byId, deals, base: null, basis, RS };
+    P.forEach(p => { if (basis === 'nb') p.reach0 = p.reach; });
+    M = { P, byId, deals, base: null, basis, RS, STC };
     M.base = metrics({});
   }
   function model() {
@@ -198,13 +208,15 @@
   const WHYNOT = {
     'Direct Pipedrive ID': 'the deal itself carries the ID',
     'GHL ID evidence': 'the contact carries the ID (or the ID of its ad)',
-    'Name-based recovery': 'only a name matches, and names are reused, so the tier is Review',
+    'Name-based recovery': 'only a name matches: Review on the notebook basis; on the revised basis Medium when a GHL contact within 24 h (or the contact origin) names it, Review when only Pipedrive does',
+    'GHL name within 24 h and deal name agreement': 'a contact created ≤ 24 h before the deal names the campaign, and the deal\'s own name agrees (revised)',
+    'GHL name within 24 h only': 'a contact created ≤ 24 h before the deal names the campaign; the deal\'s name is blank, unmapped or a reused name that includes it (revised)',
     'Conflicting evidence - review': 'ID and name point to different candidates',
     'Ambiguous - review': 'the name fits several candidates',
     Unresolved: 'no ID and no matching name', 'Campaign unresolved': 'not searched: no single campaign', 'Parent unresolved': 'not searched: no single ad set',
   };
-  function coTile(p) { if (BASIS !== 'co') return ''; const m = metrics({}, p.deals), o = nbOf(p.deals), dd = m.fields - o.fields, org = p.deals.filter(d => d.o).length;
-    return `<div class="vt co"><span class="small">Contact Origin vs notebook</span><b class="small">${dd ? `${dd > 0 ? '+' : '−'}${n(Math.abs(dd))} fields` : 'no change'}</b><span class="small muted">${org ? `${n(org)} deals rest on the contact` : 'no Contact Origin deals'}</span></div>`; }
+  function coTile(p) { if (!ALT()) return ''; const m = metrics({}, p.deals), o = nbOf(p.deals), dd = m.fields - o.fields, org = p.deals.filter(d => d.o).length;
+    return `<div class="vt co"><span class="small">${BAS[BASIS]} vs original notebook</span><b class="small">${dd ? `${dd > 0 ? '+' : '−'}${n(Math.abs(dd))} fields` : 'no change'}</b><span class="small muted">${BASIS === 'co' ? (org ? `${n(org)} deals rest on the contact` : 'no Contact Origin deals') : `full hierarchy ${n(o.full)} → ${n(m.full)}`}</span></div>`; }
   function analytics(p, lvs) {
     const ds = p.deals, q = ds.filter(d => d.q).length, w = ds.filter(d => d.w).length, tot = TOT();
     const tiles = `<div class="vtiles">
@@ -212,7 +224,7 @@
         <div class="vt"><b>${n(q)}</b><span>qualified · ${AX.pct(q, ds.length, 0)}</span></div>
         <div class="vt"><b>${n(w)}</b><span>won · ${(100 * w / ds.length).toFixed(1)}% <small class="muted">(all deals ${(100 * tot.w / N).toFixed(1)}%)</small></span></div>
         <div class="vt"><span class="small">Campaign evidence</span><b class="small">${esc(p.cf)}</b><span class="small muted">${esc(CONTACT[p.k.contact])}</span></div>
-        <div class="vt"><span class="small">${BAS[BASIS]} reach</span><b class="small">${({ full: 'campaign → ad set → ad', cas: 'campaign → ad set', camp: 'campaign only', none: 'nothing proposed' })[p.reach]}</b>${BASIS === 'co' && p.reach !== p.k.reach ? `<span class="small muted">notebook: ${({ full: 'campaign → ad set → ad', cas: 'campaign → ad set', camp: 'campaign only', none: 'nothing proposed' })[p.k.reach]}</span>` : ''}</div>${coTile(p)}</div>`;
+        <div class="vt"><span class="small">${BAS[BASIS]} reach</span><b class="small">${({ full: 'campaign → ad set → ad', cas: 'campaign → ad set', camp: 'campaign only', none: 'nothing proposed' })[p.reach]}</b>${ALT() && p.reach !== p.reach0 ? `<span class="small muted">original notebook: ${({ full: 'campaign → ad set → ad', cas: 'campaign → ad set', camp: 'campaign only', none: 'nothing proposed' })[p.reach0]}</span>` : ''}</div>${coTile(p)}</div>`;
     const lvRow = j => {
       const L = V().p[p.id].lv[LVK[j]], c = { H: 0, M: 0, held: 0, none: 0 }, t = { High: 0, Medium: 0, Review: 0, Unresolved: 0 };
       ds.forEach(d => { const b = d.base[j]; if (b === 'H') c.H++; else if (b === 'M') c.M++; else if (d.cs0[j] === 'held') c.held++; else c.none++; t[D.codes.tier[d.ti[j]]]++; });
@@ -240,15 +252,17 @@
     const e = Object.fromEntries(L.ev.map(x => [x[0], x[1]]));
     if (j === 0) {
       const ids = (e['Pipedrive ID'] || 0) + (e['GHL ID'] || 0);
+      const g8 = e['GHL campaign name ≤ 24 h (revised)'] || 0;
+      if (g8 && BASIS === 'rv') return `${ids ? 'Bottom-up from an ID on the deal or contact; ' : 'No ID; '}the deal's campaign name (UTM_Campaign → Campaigns name) is confirmed by the contact's own campaign name: a GHL contact created ≤ 24 h before the deal whose utm_campaign (or landing-page utm_campaign=) names the same campaign (${n(g8)} deals, revised rule R8). ${n(L.dist)} distinct campaign${L.dist === 1 ? '' : 's'}.`;
       return !L.cand && !ids && !e['Unique campaign name'] ? 'No ID and no mapped campaign name: nothing to recover.'
         : `${ids ? `Bottom-up from an ID on the deal or contact (a campaign, ad set or ad ID traced to its campaign through Ads / Ad_Sets)` : 'No ID'}${e['Unique campaign name'] ? `${ids ? ', confirmed' : ';'} top-down by the deal's campaign name (UTM_Campaign → Campaigns name, or a historical name seen next to a utm_id in GHL)` : ''}. ${n(L.dist)} distinct campaign${L.dist === 1 ? '' : 's'}.`;
     }
     if (!L.rel) return 'Not searched: no deal has a single campaign candidate.';
     const idN = j === 1 ? (e['Pipedrive ad set / ad ID'] || 0) + (e['GHL ad set / ad ID'] || 0) : (e['Pipedrive ad ID'] || 0) + (e['GHL ad ID'] || 0);
-    const nm = j === 1 ? (e['Pipedrive Keyword = ad set name'] || 0) + (e['GHL utm_term = ad set name (≤ 24 h)'] || 0) : (e['Pipedrive UTM_Content = ad name'] || 0) + (e['GHL utm_content = ad name (≤ 24 h)'] || 0);
+    const nmL = L.ev.filter(x => / name$/.test(x[0]) && x[1]), nm = nmL.reduce((a, x) => a + x[1], 0);
     const parts = [];
     if (idN) parts.push(j === 1 ? 'bottom-up: an ad ID (or the ad set ID itself) on the contact or deal → Ads gives its ad set (G) and campaign (F)' : 'bottom-up: the ad ID on the contact or deal → Ads row (A)');
-    if (nm) parts.push(j === 1 ? 'top-down: the Keyword / utm_term name within the campaign (Ad_Sets name, or the name GHL contacts used with that ad set)' : 'top-down: the UTM_Content / utm_content name within the ad set (Ads name)');
+    if (nm) parts.push(`top-down: a name within the ${j === 1 ? 'campaign (Ad_Sets name, an ad name narrowing it to the ad sets the ad ran in, or the name GHL contacts used with that ad set ID)' : 'ad set (Ads name)'}, read from ${nmL.map(x => x[0].replace(/ name$/, '')).join(', ')} (revised recovery: any name field, every capture must agree)`);
     const s = parts.length ? parts.join('; ') + '.' : 'No ID and no name evidence.';
     return s + (L.cand ? ` ${n(L.dist)} distinct ${j === 1 ? 'ad set' : 'ad'}${L.dist === 1 ? '' : 's'}${j === 1 ? `, ${n(L.inS)} on Ad_Sets and ${n(L.dist - L.inS)} known only through Ads (dated by their ads)` : ''}.` : '');
   }
@@ -356,10 +370,13 @@
       if (t === 'Pipedrive_Deals') return [pdk(i, c)];
       if (t === 'GHL_Contacts') { const v = ghv(i, c); return v == null ? null : [RP.Vk[v]]; }
       const tk = (k, v) => v >= 0 ? [`§${k}:${v}§`] : [];
-      const gh = col => { const v = ghv(i, col); return v == null ? [] : [RP.Vk[v]]; };
-      if (t === 'Campaigns') return c === 'campaign_id' ? tk('camp', d[5]).concat(d[6] !== d[5] ? tk('camp', d[6]) : []) : [pdk(i, 'UTM_Campaign')];
-      if (t === 'Ad_Sets') return c === 'adset_id' ? tk('adset', d[9]) : c === 'campaign_id' ? tk('camp', d[8]) : [pdk(i, 'Keyword')].concat(gh('utm_term'));
-      return c === 'id' ? tk('ad', d[10]) : c === 'adset_id' ? tk('adset', d[9]) : c === 'campaign_id' ? tk('camp', d[8]) : [pdk(i, 'UTM_Content')].concat(gh('utm_content'));
+      // a name is carried to a Meta worksheet trimmed and in lower case (as the notebook compares); the revised recovery reads
+      // every name field at both levels, so a deal carries all four of its name values to Ad_Sets / Ads (as build_validate.py)
+      const nk = v => v == null ? [] : [String(REC.V[v]).trim().toLowerCase()];
+      const names = () => nk(pdv(i, 'Keyword')).concat(nk(pdv(i, 'UTM_Content')), nk(ghv(i, 'utm_term')), nk(ghv(i, 'utm_content')));
+      if (t === 'Campaigns') return c === 'campaign_id' ? tk('camp', d[5]).concat(d[6] !== d[5] ? tk('camp', d[6]) : []) : nk(pdv(i, 'UTM_Campaign'));
+      if (t === 'Ad_Sets') return c === 'adset_id' ? tk('adset', d[9]) : c === 'campaign_id' ? tk('camp', d[8]) : names();
+      return c === 'id' ? tk('ad', d[10]) : c === 'adset_id' ? tk('adset', d[9]) : c === 'campaign_id' ? tk('camp', d[8]) : names();
     };
     const carries = i => conds.every(c => {
       if (c.f.op) {
@@ -420,7 +437,7 @@
 
   /* ---- panel */
   const PAGE = 8;
-  const dstat = (d, j) => { const cd = D.codes; return { st: STS(cd.status[d.st[j]]), tier: cd.tier[d.ti[j]], dec: cd.decision[d.de[j]], re: M.RS[d.re[j]], org: (d.o >> j) & 1 }; };
+  const dstat = (d, j) => { const cd = D.codes; return { st: STS(M.STC[d.st[j]]), tier: cd.tier[d.ti[j]], dec: cd.decision[d.de[j]], re: M.RS[d.re[j]], org: (d.o >> j) & 1 }; };
   const fmtD = s => (s || '').slice(0, 16).replace('T', ' ');
   function invData(p, j, S) {
     const L = V().p[p.id].lv[LVK[j]], x = L.passes[S.vw], ev = evalView(x, S.picks, S.vw);
@@ -580,18 +597,18 @@
     const R = V().p[p.id]; if (!R) return '';
     const L = V().letters, A = new Map(M.deals.map(d => [d.a, d])), cd = D.codes;
     const find = x => { const id = dealId(x.a); return `Pipedrive_Deals ${id ? `Deal_ID (${L.Pipedrive_Deals.Deal_ID}) = <code class="vk">${esc(id)}</code>` : `Deal_Created_At_EST (${L.Pipedrive_Deals.Deal_Created_At_EST}) = <code>${esc(x.pc)}</code>`}${x.gc ? `<br>GHL_Contacts Created (${L.GHL_Contacts.Created}) = <code>${esc(x.gc)}</code>` : ''}`; };
-    const nb = (x, j) => { const d = A.get(x.a); if (!d) return ''; const dec = cd.decision[d.de[j]]; return `<span class="muted">${esc(STS(cd.status[d.st[j]]))} · </span><span class="ptier t-${cd.tier[d.ti[j]]}">${cd.tier[d.ti[j]]}</span> <span class="pdec ${DEC_CLS(dec)}">${esc(decShort(dec))}</span>${(d.o >> j) & 1 ? ` ${coTag(1)}` : ''}${dec === 'Hold' || dec === 'Unresolved' ? `<div class="small muted">${esc(M.RS[d.re[j]])}</div>` : ''}`; };
+    const nb = (x, j) => { const d = A.get(x.a); if (!d) return ''; const dec = cd.decision[d.de[j]]; return `<span class="muted">${esc(STS(M.STC[d.st[j]]))} · </span><span class="ptier t-${cd.tier[d.ti[j]]}">${cd.tier[d.ti[j]]}</span> <span class="pdec ${DEC_CLS(dec)}">${esc(decShort(dec))}</span>${(d.o >> j) & 1 ? ` ${coTag(1)}` : ''}${dec === 'Hold' || dec === 'Unresolved' ? `<div class="small muted">${esc(M.RS[d.re[j]])}</div>` : ''}`; };
     const lp = (x, ks) => ks.filter(k => x.lp[k]).map(k => `${k}=${tok(x.lp[k])}`).join(' · ');
     const flags = (f, labs) => f && f.length ? labs.filter((l, i) => f[i]).join(' + ') || 'none' : '—';
     const cols = {
       0: x => [`${tok(x.cn || '–')}${x.gcn ? `<div class="muted">GHL utm_campaign: ${tok(x.gcn)}</div>` : ''}${x.gid[0] ? `<div class="muted">GHL campaign_id: ${tok(x.gid[0])}</div>` : ''}${lp(x, ['utm_id']) ? `<div class="muted">landing ${lp(x, ['utm_id'])}</div>` : ''}`,
         `${[['PD', x.pc_c], ['GHL', x.gc_c], ['Name', x.n_c]].filter(c => c[1] >= 0).map(c => `${c[0]} → ${refHtml('camp', c[1])}`).join('<br>') || '<span class="muted">none</span>'}${x.nn > 1 ? `<div class="muted">name fits ${x.nn} campaigns</div>` : ''}`,
         `${refHtml('camp', x.c)}${x.t[0] ? `<div class="muted">created ${esc(x.t[0])}</div>` : ''}`],
-      1: x => [`${x.kw ? `Keyword: ${tok(x.kw)}` : '<span class="muted">Keyword blank</span>'}${x.gtm ? `<div class="muted">GHL utm_term: ${tok(x.gtm)}</div>` : ''}${x.gid[1] ? `<div class="muted">GHL adset_id: ${tok(x.gid[1])}</div>` : ''}${lp(x, ['adset_id', 'fbc_id']) ? `<div class="muted">landing ${lp(x, ['adset_id', 'fbc_id'])}</div>` : ''}`,
-        flags(x.sev, ['PD ID', 'GHL ID', 'Keyword name', 'utm_term name']),
+      1: x => [`${x.kw ? `Keyword: ${tok(x.kw)}` : '<span class="muted">Keyword blank</span>'}${x.ct ? `<div class="muted">UTM_Content: ${tok(x.ct)}</div>` : ''}${x.gtm ? `<div class="muted">GHL utm_term: ${tok(x.gtm)}</div>` : ''}${x.gct ? `<div class="muted">GHL utm_content: ${tok(x.gct)}</div>` : ''}${x.gid[1] ? `<div class="muted">GHL adset_id: ${tok(x.gid[1])}</div>` : ''}${lp(x, ['adset_id', 'fbc_id']) ? `<div class="muted">landing ${lp(x, ['adset_id', 'fbc_id'])}</div>` : ''}`,
+        flags(x.sev, ['PD ID', 'GHL ID', 'Keyword name', 'utm_term name', 'UTM_Content name', 'utm_content name', 'landing utm_term', 'landing utm_content']),
         `${refHtml('adset', x.s)}${x.s >= 0 ? `<div class="muted">${x.inS ? `on Ad_Sets · created ${esc(x.t[1])}` : 'only in Ads (dated by its ads)'}</div><div class="muted">under ${refHtml('camp', x.c)}</div>` : ''}`],
-      2: x => [`${x.ct ? `UTM_Content: ${tok(x.ct)}` : '<span class="muted">UTM_Content blank</span>'}${x.gct ? `<div class="muted">GHL utm_content: ${tok(x.gct)}</div>` : ''}${x.gid[2] ? `<div class="muted">GHL ad_id: ${tok(x.gid[2])}</div>` : ''}${lp(x, ['h_ad_id', 'ad_id']) ? `<div class="muted">landing ${lp(x, ['h_ad_id', 'ad_id'])}</div>` : ''}`,
-        flags(x.aev, ['PD ID', 'GHL ID', 'UTM_Content name', 'utm_content name']),
+      2: x => [`${x.ct ? `UTM_Content: ${tok(x.ct)}` : '<span class="muted">UTM_Content blank</span>'}${x.gct ? `<div class="muted">GHL utm_content: ${tok(x.gct)}</div>` : ''}${x.gtm ? `<div class="muted">GHL utm_term: ${tok(x.gtm)}</div>` : ''}${x.gid[2] ? `<div class="muted">GHL ad_id: ${tok(x.gid[2])}</div>` : ''}${lp(x, ['h_ad_id', 'ad_id']) ? `<div class="muted">landing ${lp(x, ['h_ad_id', 'ad_id'])}</div>` : ''}`,
+        flags(x.aev, ['PD ID', 'GHL ID', 'Keyword name', 'utm_term name', 'UTM_Content name', 'utm_content name', 'landing utm_term', 'landing utm_content']),
         `${refHtml('ad', x.ad)}${x.ad >= 0 ? `<div class="muted">created ${esc(x.t[2])}</div><div class="muted">in ${refHtml('adset', x.s)}</div>` : ''}`],
     };
     const HEAD = { 0: ['Campaign name · GHL', 'Campaign per source', 'Campaign found'], 1: ['Ad set evidence (raw)', 'Evidence used', 'Ad set found · parent'], 2: ['Ad evidence (raw)', 'Evidence used', 'Ad found · parent'] };
@@ -619,20 +636,21 @@
     'Review - exact name only': ['Only the deal\'s UTM_Campaign text points to a campaign. Names are editable and some were reused over time, so a name alone is not accepted as proof of the campaign ID.', 'that the name matches exactly one campaign (current or historical), that the campaign existed and was running on the deal date, and that no copy or later campaign used the same name', 'an ID from GHL or Pipedrive confirming the same campaign, or a documented rule that this name was never reused (could justify Medium)'],
     'Review - ID conflict': ['The sources point to different campaigns (or one source holds several IDs), so no single campaign can be chosen.', 'the campaign each source points to; whether one is a copy or duplicate of the other; which source is more recent', 'proof that the conflicting IDs are the same campaign family, or that one source is stale'],
     'Review - rejected temporal evidence': ['A candidate was created after the deal, which is impossible for the ad that produced it; the remaining evidence is weaker.', 'created_time against the deal date, including the time zone', 'a time-zone or data-entry error that explains the impossible date'],
+    'Medium - GHL name within 24 h': ['Revised recovery: the contact was created within 24 h before the deal and its utm_campaign (or the landing page\'s utm_campaign=) names exactly one campaign, created on or before the deal; the deal\'s own UTM_Campaign agrees (or is blank, unmapped or a reused name that includes it). A name, not an ID, so Medium and never High. Measured on deals that also carry an ID, these names agree 1,141 : 15.', 'that the e-mail matches exactly one contact created ≤ 24 h before the deal, that its utm_campaign is this campaign\'s name, and that the campaign existed on the deal date', 'an ID confirming it (→ High with the name), or another source naming another campaign (→ conflict)'],
     'Unresolved': ['No usable candidate: the campaign name maps to nothing and there is no ID.', 'that UTM_Campaign is a variant (typo, abbreviation) of a real campaign name and that the contact holds no ID', 'a reviewed name-alias table (the fuzzy review queue) or a recovered ID, which would make it a name or ID candidate'],
   };
   /* child levels: classification → [what it means, tier rule, verify, what could change it] */
   const WHYC = {
     'Direct Pipedrive ID': ['The deal\'s own fields or Referral URL carry the {x} ID (or the ID of its child).', 'It takes the campaign\'s tier (High or Medium).', 'that the ID is on {sheet} under the same {parent}, and created on or before the deal', 'an ID that belongs to a different {parent} (→ hierarchy hold)'],
     'GHL ID evidence': ['The matched contact carries the {x} ID: in a column, in the landing page (fbc_id= / adset_id= / h_ad_id=), or through its ad.', 'Medium only when the contact was created ≤ 24 h before the deal and the {parent} is High / Medium; otherwise Review — an old contact may describe an earlier visit.', 'the contact\'s timing, that the ID is on {sheet} under the same {parent}, and its created_time', 'a contact within 24 h (→ Medium), or an ID under another {parent} (→ hold)'],
-    'Name-based recovery': ['No ID: only a name ({names}) matches exactly one {x} within the {parent}.', 'Always Review: ad set and ad names are reused across campaigns and over time, so a name alone is not proof of the ID.', 'that the name leaves one row in {sheet} within the {parent}, and that it was live on the deal date', 'an ID on the contact or deal confirming the same {x} (→ Medium / High)'],
+    'Name-based recovery': ['No ID: only a name ({names}) matches exactly one {x} within the {parent}.', 'Notebook basis: always Review. Revised recovery: Medium when the {parent} is High / Medium, every capture agrees and a GHL contact created ≤ 24 h before the deal (or the contact origin) names it; Pipedrive-only names stay Review (they disagree with an ID about 1 time in 5); never High.', 'that the name leaves one row in {sheet} within the {parent}, and that it was live on the deal date', 'an ID on the contact or deal confirming the same {x} (→ Medium / High)'],
     'Conflicting evidence - review': ['The ID evidence and the name evidence point to different {x}s, so none can be chosen.', 'Review: conflicts are never proposed.', 'which {x} each source points to, and which is more recent', 'proof that one source is stale'],
     'Ambiguous - review': ['The name fits several {x}s of the {parent}.', 'Review: an ambiguous name cannot choose one.', 'how many rows the name leaves in {sheet} within the {parent}', 'an ID that picks one of them'],
     Unresolved: ['The {parent} is known, but there is no ID and no matching name for the {x}.', 'Unresolved: nothing to propose.', 'that {names} are blank or not a {x} name of the {parent}', 'a recovered ID or name'],
     'Campaign unresolved': ['Not searched: the deal has no single campaign, and an ad set is only searched under one.', 'Unresolved.', 'the campaign level first', 'a campaign candidate'],
     'Parent unresolved': ['Not searched: the deal has no single ad set, and an ad is only searched under one.', 'Unresolved.', 'the ad set level first', 'an ad set candidate'],
   };
-  const fillC = (s, j) => s.replace(/\{x\}/g, j === 1 ? 'ad set' : 'ad').replace(/\{parent\}/g, j === 1 ? 'campaign' : 'ad set').replace(/\{sheet\}/g, j === 1 ? 'Ads / Ad_Sets' : 'Ads').replace(/\{names\}/g, j === 1 ? 'Keyword / utm_term' : 'UTM_Content / utm_content');
+  const fillC = (s, j) => s.replace(/\{x\}/g, j === 1 ? 'ad set' : 'ad').replace(/\{parent\}/g, j === 1 ? 'campaign' : 'ad set').replace(/\{sheet\}/g, j === 1 ? 'Ads / Ad_Sets' : 'Ads').replace(/\{names\}/g, BASIS === 'rv' ? 'Keyword / UTM_Content / utm_term / utm_content' : j === 1 ? 'Keyword / utm_term' : 'UTM_Content / utm_content');
   function reasoning(p, lvs) {
     const one = j => {
       const G = p.grp[j], c0 = p.grp[0][0];
@@ -648,7 +666,7 @@
         const w = WHYC[g.st] || WHYC.Unresolved;
         const origin = g.org ? `<div class="small vwhy co"><b>Contact Origin${g.org < g.n ? ` (${n(g.org)} of ${n(g.n)} deals)` : ''}:</b> the ${j === 1 ? 'ad set' : 'ad'} ID comes from the same contact record as the accepted campaign (the contact existed before the deal, with no ID conflict), so it follows the campaign at Medium instead of being held for the contact\'s age. Its parent must still be proposed, dated and consistent, and an existing value is never overwritten.</div>` : '';
         const contrast = /^Proposed/.test(c0.dec) && !/^Proposed/.test(g.dec) && g.bAct !== 'unres'
-          ? `<div class="small vwhy"><b>Why the campaign is proposed but this ${LVL[j].toLowerCase()} is not:</b> confidence is set per field. ${g.st === 'Name-based recovery' ? 'The campaign rests on an ID or agreeing sources; this level rests on a name only, which is Review.' : g.st === 'GHL ID evidence' && g.tier === 'Review' ? 'The contact was created more than 24 h before the deal: enough for the campaign (with the name agreeing), not for a child ID on its own.' : g.tier === 'Medium' || g.tier === 'High' ? `The tier is ${g.tier}, but a guardrail failed: ${Object.keys(g.re).map(esc).join(', ')}.` : 'The evidence at this level is weaker than the campaign\'s.'}</div>` : '';
+          ? `<div class="small vwhy"><b>Why the campaign is proposed but this ${LVL[j].toLowerCase()} is not:</b> confidence is set per field. ${g.st === 'Name-based recovery' ? (BASIS === 'rv' ? 'This level rests on a name without GHL timing proof (Pipedrive only, or a contact older than 24 h that is not the contact origin), which stays Review.' : 'The campaign rests on an ID or agreeing sources; this level rests on a name only, which is Review.') : g.st === 'GHL ID evidence' && g.tier === 'Review' ? 'The contact was created more than 24 h before the deal: enough for the campaign (with the name agreeing), not for a child ID on its own.' : g.tier === 'Medium' || g.tier === 'High' ? `The tier is ${g.tier}, but a guardrail failed: ${Object.keys(g.re).map(esc).join(', ')}.` : 'The evidence at this level is weaker than the campaign\'s.'}</div>` : '';
         return `<dt>${esc(STS(g.st))} <span class="muted">· ${n(g.n)} deals</span></dt><dd>${esc(fillC(w[0], j))} <b>${esc(fillC(w[1], j))}</b>
           <div class="small">Decision <span class="pdec ${DEC_CLS(g.dec)}">${esc(g.dec)}</span> · ${Object.entries(g.re).map(([r, c]) => `${esc(r)} (${n(c)})`).join(' · ')}</div>${origin}${g.org ? '' : contrast}
           <div class="small"><b>Verify:</b> ${esc(fillC(w[2], j))}. <b>Could change it:</b> ${esc(fillC(w[3], j))}.</div></dd>`;
@@ -660,7 +678,7 @@
   /* ================================================================ 5 · your decision, per level and subgroup */
   function control(p, lvs) {
     const opts = (list, v) => list.map(([k, t]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('');
-    const pols = polsOfP(p), m = metrics(pols, p.deals), b = metrics({}, p.deals), o = BASIS === 'co' ? nbOf(p.deals) : null, lim = [];
+    const pols = polsOfP(p), m = metrics(pols, p.deals), b = metrics({}, p.deals), o = ALT() ? nbOf(p.deals) : null, lim = [];
     const rows = lvs.map(j => p.grp[j].map(g => {
       g.p = p.id;
       const x = polOf(g), key = keyOf(p.id, j, g.k);
@@ -688,7 +706,7 @@
       ${lim.length ? `<ul class="vul vlim">${[...new Set(lim)].map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
       <table class="vtbl sm imp"><thead><tr><th>Effect of your choices for ${p.id} (${n(p.n)} deals)</th>${impHead()}</tr></thead><tbody>${impactRows(m, b, null, o)}</tbody></table></div>`;
   }
-  const impHead = () => BASIS === 'co' ? '<th class="r">Original notebook</th><th class="r">Contact Origin</th><th class="r">Yours</th><th class="r" title="Yours against the original notebook">Δ vs original</th>' : '<th class="r">Notebook</th><th class="r">Yours</th><th class="r">Δ</th>';
+  const impHead = () => ALT() ? `<th class="r">Original notebook</th><th class="r">${BAS[BASIS]}</th>` + '<th class="r">Yours</th><th class="r" title="Yours against the original notebook">Δ vs original</th>' : '<th class="r">Notebook</th><th class="r">Yours</th><th class="r">Δ</th>';
   /* b: the active basis without your choices · m: with your choices · o: the original notebook (only when the basis is an alternative) */
   function impactRows(m, b, tot, o, noAff) {
     const R = [
@@ -712,15 +730,17 @@
   /* ================================================================ cumulative summary + export */
   const chg = () => M.P.flatMap(p => groupsOf(p).filter(changed).map(g => ({ p, g, x: polOf(g) })));
   function summary() {
-    const pols = allPols(), list = chg(), m = metrics(pols), b = M.base, tot = TOT(), o = BASIS === 'co' ? NB0 : null;
-    const chgd = BASIS === 'co' ? M.deals.filter(d => d.base.join('') !== NBD[d.i].base.join('')).length : 0, orgN = BASIS === 'co' ? M.deals.filter(d => d.o & 1).length : 0;
-    const coCard = BASIS === 'co' ? `<div class="vco"><h4>Contact Origin vs the original notebook · all ${n(N)} deals <span class="hyptag co">alternative basis · hypothetical</span></h4>
-        <table class="vtbl sm imp"><thead><tr><th>Coverage and fields</th><th class="r">Original notebook</th><th class="r">Contact Origin</th><th class="r">Δ</th></tr></thead><tbody>${impactRows(b, NB0, tot, null, true)}</tbody></table>
-        <p class="small muted">${n(orgN)} deals rest on the contact the deal came from (an older contact whose ID and campaign name agree: campaign stays Medium, labelled Contact Origin); ${n(chgd)} of them also gain an ad set and an ad because the contact's own IDs follow the accepted campaign. Click ID and Referral URL keep the notebook outcome; conflicts, creation-date checks, hierarchy checks and existing-field protection are unchanged. Your choices below are compared with both.</p></div>` : '';
+    const pols = allPols(), list = chg(), m = metrics(pols), b = M.base, tot = TOT(), o = ALT() ? NB0 : null;
+    const chgd = ALT() ? M.deals.filter(d => d.base.join('') !== NBD[d.i].base.join('')).length : 0, orgN = BASIS === 'co' ? M.deals.filter(d => d.o & 1).length : 0;
+    const coNote = BASIS === 'co' ? `${n(orgN)} deals rest on the contact the deal came from (an older contact whose ID and campaign name agree: campaign stays Medium, labelled Contact Origin); ${n(chgd)} deals gain an ad set and an ad because the contact's own IDs follow the accepted campaign.`
+      : `${n(chgd)} deals change at campaign, ad set or ad level. Names in any name field, combined across levels and across Pipedrive and GHL; historical names only from records that carry the ID in the same capture; ad sets known only through Ads dated by their earliest ad; GHL campaign names within 24 h. Name-only evidence is Medium only with GHL timing proof.`;
+    const coCard = ALT() ? `<div class="vco"><h4>${BAS[BASIS]} vs the original notebook · all ${n(N)} deals <span class="hyptag co">alternative basis · hypothetical until approved</span></h4>
+        <table class="vtbl sm imp"><thead><tr><th>Coverage and fields</th><th class="r">Original notebook</th><th class="r">${BAS[BASIS]}</th><th class="r">Δ</th></tr></thead><tbody>${impactRows(b, NB0, tot, null, true)}</tbody></table>
+        <p class="small muted">${coNote} Click ID and Referral URL keep the notebook outcome; conflicts, creation-date checks, hierarchy checks and existing-field protection are unchanged. Your choices below are compared with both.</p></div>` : '';
     const noted = M.P.flatMap(p => groupsOf(p).filter(g => polOf(g).note && !changed(g)));
     return `<div class="card vsum">${coCard}<div class="vsum-h"><div><h3>Your decisions across all ${M.P.length} combinations <span class="muted small">· ${BAS[BASIS]} basis</span></h3>
-        <p class="sub">${list.length ? `${list.length} choice${list.length > 1 ? 's' : ''} changed: ${list.map(({ p, g, x }) => `<button class="chipbtn on" data-open="${p.id}" data-lv="${g.j}">${p.id} · ${LVL[g.j]}${p.grp[g.j].length > 1 ? ` (${esc(STS(g.st))})` : ''} → ${esc(ACTS[x.act])}${x.conf !== g.tier ? ' · ' + esc(x.conf) : ''}</button>`).join(' ')}` : `No changes yet: every combination follows the ${BASIS === 'co' ? 'Contact Origin basis' : 'notebook'}. Open a combination, pick a level and use section 5.`}${noted.length ? ` · ${noted.length} note${noted.length > 1 ? 's' : ''} on unchanged choices` : ''}</p>
-        <p class="small muted">Hypothetical re-tally of the ${BASIS === 'co' ? 'Contact Origin' : "notebook's"} field-level outcomes. Nothing is re-matched, approved or written. Saved in this browser only (separately for each basis).</p></div>
+        <p class="sub">${list.length ? `${list.length} choice${list.length > 1 ? 's' : ''} changed: ${list.map(({ p, g, x }) => `<button class="chipbtn on" data-open="${p.id}" data-lv="${g.j}">${p.id} · ${LVL[g.j]}${p.grp[g.j].length > 1 ? ` (${esc(STS(g.st))})` : ''} → ${esc(ACTS[x.act])}${x.conf !== g.tier ? ' · ' + esc(x.conf) : ''}</button>`).join(' ')}` : `No changes yet: every combination follows ${BASL[BASIS]}. Open a combination, pick a level and use section 5.`}${noted.length ? ` · ${noted.length} note${noted.length > 1 ? 's' : ''} on unchanged choices` : ''}</p>
+        <p class="small muted">Hypothetical re-tally of ${BASL[BASIS]}'s field-level outcomes. Nothing is re-matched, approved or written. Saved in this browser only (separately for each basis).</p></div>
         <div class="vsum-a"><button class="btn sm" data-a="copy">Copy summary</button><button class="btn sm" data-a="csv">Download CSV</button><button class="btn sm" data-a="json">Download JSON</button><button class="btn sm" data-a="resetall" ${list.length || noted.length ? '' : 'disabled'}>Reset all</button></div></div>
       ${list.length ? `<table class="vtbl sm imp"><thead><tr><th>Combined impact (all 4,428 deals)</th>${impHead()}</tr></thead><tbody>${impactRows(m, b, tot, o)}</tbody></table>
         ${m.blocked || m.guard ? `<p class="small vlim">${m.blocked ? `${n(m.blocked)} field choices marked Propose below Medium stay unproposed. ` : ''}${m.guard ? `${n(m.guard)} field choices marked Propose stay unproposed by a guardrail (no single candidate, parent not proposed, dates or hierarchy).` : ''}</p>` : ''}` : ''}</div>`;
@@ -728,7 +748,7 @@
   function exportRows() {
     return M.P.flatMap(p => groupsOf(p).map(g => {
       const x = polOf(g), ch = changed(g), m = ch ? metrics({ [keyOf(p.id, g.j, g.k)]: x }) : M.base;
-      const o = BASIS === 'co' ? { contact_origin_deals: g.org, fields_delta_vs_original_notebook: m.fields - NB0.fields, campaign_coverage_delta_vs_original: m.cov[0] - NB0.cov[0], adset_coverage_delta_vs_original: m.cov[1] - NB0.cov[1], ad_coverage_delta_vs_original: m.cov[2] - NB0.cov[2], full_hierarchy_delta_vs_original: m.full - NB0.full } : {};
+      const o = ALT() ? { contact_origin_deals: g.org, fields_delta_vs_original_notebook: m.fields - NB0.fields, campaign_coverage_delta_vs_original: m.cov[0] - NB0.cov[0], adset_coverage_delta_vs_original: m.cov[1] - NB0.cov[1], ad_coverage_delta_vs_original: m.cov[2] - NB0.cov[2], full_hierarchy_delta_vs_original: m.full - NB0.full } : {};
       return Object.assign({ basis: BAS[BASIS], id: p.id, level: LVL[g.j], subgroup: STS(g.st), deals: g.n, classification: p.cf, basis_confidence: g.tier, basis_decision: g.dec, your_confidence: x.conf, your_action: ACTS[x.act], changed: ch, note: x.note,
         fields_delta: m.fields - M.base.fields, campaign_coverage_delta: m.cov[0] - M.base.cov[0], adset_coverage_delta: m.cov[1] - M.base.cov[1], ad_coverage_delta: m.cov[2] - M.base.cov[2], full_hierarchy_delta: m.full - M.base.full }, o);
     }));
@@ -737,14 +757,14 @@
     const pols = allPols(), m = metrics(pols), b = M.base, rows = exportRows().filter(r => r.changed || r.note);
     const pt = (a, d) => (100 * a / d).toFixed(1) + '%';
     const sg = r => (M.byId[r.id].grp[LVL.indexOf(r.level)].length > 1 ? ` (${r.subgroup})` : '');
-    return [`Ads attribution: proposed changes to the ${BASIS === 'co' ? 'Contact Origin (alternative basis)' : 'notebook'} decisions, by level (hypothetical; nothing approved or written)`, '',
-      rows.length ? rows.map(r => `- ${r.id} · ${r.level}${sg(r)} (${r.deals} deals): ${BASIS === 'co' ? 'Contact Origin' : 'notebook'} ${r.basis_confidence} / ${r.basis_decision} → mine ${r.your_confidence} / ${r.your_action}${r.changed ? ` [fields ${r.fields_delta >= 0 ? '+' : ''}${r.fields_delta}; coverage campaign ${r.campaign_coverage_delta >= 0 ? '+' : ''}${r.campaign_coverage_delta}, ad set ${r.adset_coverage_delta >= 0 ? '+' : ''}${r.adset_coverage_delta}, ad ${r.ad_coverage_delta >= 0 ? '+' : ''}${r.ad_coverage_delta}]` : ' [unchanged]'}${r.note ? ` — ${r.note}` : ''}`).join('\n') : '- No changes: I agree with the notebook on all ${M.P.length} combinations at every level.', '',
-      `Combined impact (${BASIS === 'co' ? 'Contact Origin' : 'notebook'} → mine):`,
+    return [`Ads attribution: proposed changes to the decisions of ${BASL[BASIS]}, by level (hypothetical; nothing approved or written)`, '',
+      rows.length ? rows.map(r => `- ${r.id} · ${r.level}${sg(r)} (${r.deals} deals): ${BAS[BASIS]} ${r.basis_confidence} / ${r.basis_decision} → mine ${r.your_confidence} / ${r.your_action}${r.changed ? ` [fields ${r.fields_delta >= 0 ? '+' : ''}${r.fields_delta}; coverage campaign ${r.campaign_coverage_delta >= 0 ? '+' : ''}${r.campaign_coverage_delta}, ad set ${r.adset_coverage_delta >= 0 ? '+' : ''}${r.adset_coverage_delta}, ad ${r.ad_coverage_delta >= 0 ? '+' : ''}${r.ad_coverage_delta}]` : ' [unchanged]'}${r.note ? ` — ${r.note}` : ''}`).join('\n') : '- No changes: I agree with the notebook on all ${M.P.length} combinations at every level.', '',
+      `Combined impact (${BAS[BASIS]} → mine):`,
       `- Proposed fields: ${b.fields} → ${m.fields} (High ${b.H} → ${m.H}, Medium ${b.M} → ${m.M})`,
       `- Coverage: campaign ${b.cov[0]} (${pt(b.cov[0], N)}) → ${m.cov[0]} (${pt(m.cov[0], N)}); ad set ${b.cov[1]} → ${m.cov[1]}; ad ${b.cov[2]} → ${m.cov[2]}; full hierarchy ${b.full} → ${m.full}`,
       `- Qualified with a campaign: ${b.q} → ${m.q}; won with a campaign: ${b.w} → ${m.w}; qualified / won with the full hierarchy: ${b.qf} / ${b.wf} → ${m.qf} / ${m.wf}`,
       `- Held (campaign / ad set / ad): ${b.held.join(' / ')} → ${m.held.join(' / ')}; unresolved: ${b.unres.join(' / ')} → ${m.unres.join(' / ')}; rejected: ${m.rej.join(' / ')}; deals affected: ${m.aff}`,
-      ...(BASIS === 'co' ? ['', 'Against the ORIGINAL notebook baseline:', `- Proposed fields: ${NB0.fields} → ${m.fields}; coverage campaign ${NB0.cov[0]} → ${m.cov[0]}, ad set ${NB0.cov[1]} → ${m.cov[1]}, ad ${NB0.cov[2]} → ${m.cov[2]}; full hierarchy ${NB0.full} → ${m.full}`] : []),
+      ...(ALT() ? ['', 'Against the ORIGINAL notebook baseline:', `- Proposed fields: ${NB0.fields} → ${m.fields}; coverage campaign ${NB0.cov[0]} → ${m.cov[0]}, ad set ${NB0.cov[1]} → ${m.cov[1]}, ad ${NB0.cov[2]} → ${m.cov[2]}; full hierarchy ${NB0.full} → ${m.full}`] : []),
       '', 'Method: per-field outcomes from the review ledger, re-tallied by combination, level and subgroup. Each level is decided separately; a child is proposed only with its own consistent candidate under a proposed parent, and guardrails (dates, conflicts, hierarchy, no overwrite) are never overridden. Click ID and Referral URL keep the ledger outcome.'].join('\n');
   }
   function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -778,7 +798,7 @@
     };
     AX.seg(el.querySelector('.seg-l'), [['0', 'Campaign'], ['1', 'Ad set'], ['2', 'Ad'], ['3', 'All levels']], String(st.lv), v => { st.lv = +v; draw(); });
     const segL = () => el.querySelectorAll('.seg-l button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === String(st.lv) ? 'true' : 'false'));
-    AX.seg(el.querySelector('.seg-b'), [['nb', 'Original notebook'], ['co', 'Contact Origin (alternative)']], BASIS, v => { if (v === BASIS) return; setBasis(v); P = M.P; draw(); });
+    AX.seg(el.querySelector('.seg-b'), [['rv', 'Revised recovery'], ['co', 'Contact Origin (previous)'], ['nb', 'Original notebook']], BASIS, v => { if (v === BASIS) return; setBasis(v); P = M.P; draw(); });
     AX.seg(el.querySelector('.seg-c'), [['all', 'All'], ['d1', '≤ 24 h'], ['d7', '1–7 d'], ['d30', '7–30 d'], ['o30', '> 30 d'], ['after', 'After deal'], ['none', 'No contact']], 'all', v => { st.contact = v; draw(); });
     AX.seg(el.querySelector('.seg-o'), [['all', 'All'], ['prop', 'Proposed'], ['Hold', 'Hold'], ['Unresolved', 'Unresolved']], 'all', v => { st.outcome = v; draw(); });
     const gOf = key => { const [pid, j, k] = key.split('|'); return M.byId[pid].grp[+j].find(g => g.k === k); };
@@ -795,10 +815,10 @@
       if (a) {
         const k = a.dataset.a;
         if (k === 'reset1') { delete decs()[a.closest('tr').dataset.key]; save(); return redrawOpen(); }
-        if (k === 'resetall') { if (!confirm(`Reset all your decisions to the ${BASIS === 'co' ? 'Contact Origin' : 'notebook'} basis?`)) return; DEC = {}; save(); return redrawOpen(); }
+        if (k === 'resetall') { if (!confirm(`Reset all your decisions to ${BASL[BASIS]}?`)) return; DEC = {}; save(); return redrawOpen(); }
         if (k === 'copy') { navigator.clipboard.writeText(textSummary()).then(() => { a.textContent = 'Copied'; setTimeout(() => { a.textContent = 'Copy summary'; }, 1200); }); return; }
         if (k === 'csv') return download(`ads-attribution-my-decisions-${BASIS}.csv`, csv(exportRows()), 'text/csv');
-        if (k === 'json') return download(`ads-attribution-my-decisions-${BASIS}.json`, JSON.stringify({ basis: BAS[BASIS], note: 'Hypothetical review of the ' + (BASIS === 'co' ? 'Contact Origin (alternative basis)' : 'notebook') + ' decisions, by level; nothing approved or written.', summary: textSummary(), choices: exportRows() }, null, 1), 'application/json');
+        if (k === 'json') return download(`ads-attribution-my-decisions-${BASIS}.json`, JSON.stringify({ basis: BAS[BASIS], note: 'Hypothetical review of the decisions of ' + BASL[BASIS] + ', by level; nothing approved or written.', summary: textSummary(), choices: exportRows() }, null, 1), 'application/json');
         return;
       }
       if (e.target.closest('.vdetail')) return;

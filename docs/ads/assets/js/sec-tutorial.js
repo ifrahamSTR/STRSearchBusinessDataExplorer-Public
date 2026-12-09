@@ -352,11 +352,11 @@
   const CONTACT = { d1: ['Contact within 24 h', '●'], d7: ['Contact 1–7 days', '◕'], d30: ['Contact 7–30 days', '◑'], o30: ['Contact over 30 days', '◔'], after: ['Contact after deal', '◌'], none: ['No contact', '○'] };
   const NAME = { unique: 'unique', reused: 'reused', unmapped: 'unmapped', blank: 'blank' };
   const DEC = d => /^Proposed High/.test(d) ? 'prop' : /^Proposed/.test(d) ? 'prop med' : d === 'Hold' ? 'held' : 'miss';
-  const CHK = { id: 'an ID', name: 'a name only', none: 'nothing usable' };
+  const CHK = { id: 'an ID', name: 'a name only', gname: 'a GHL name with timing proof', pname: 'a Pipedrive name only', conf: 'conflicting / ambiguous', none: 'nothing usable' };
   function patSentence(k) {
     const src = k.src === '-' ? 'no campaign evidence' : k.src.split('').map(x => ({ P: 'a Pipedrive ID', G: 'a GHL ID', N: 'a unique name' })[x]).join(' + ');
     const kids = k.depth.length > 1 ? `; ad set evidence: ${CHK[k.sk]}${k.depth === 'csa' ? `, ad evidence: ${CHK[k.ak]}` : ''}` : '';
-    return `${CONTACT[k.contact][0]}; campaign from ${src}${k.name === 'reused' ? ' (the deal\'s campaign name is reused by several campaigns)' : k.name === 'unmapped' ? ' (the campaign name maps to nothing)' : ''}${k.rej ? '; a candidate was created after the deal' : ''} → ${k.status}${kids}. Notebook result: tier ${k.tier}; campaign ${k.outcome.toLowerCase()}${k.reach !== 'none' && k.reach !== 'camp' ? `, proposed down to ${k.reach === 'full' ? 'the ad' : 'the ad set'}` : ''}.`;
+    return `${CONTACT[k.contact][0]}; campaign from ${src}${k.name === 'reused' ? ' (the deal\'s campaign name is reused by several campaigns)' : k.name === 'unmapped' ? ' (the campaign name maps to nothing)' : ''}${k.rej ? '; a candidate was created after the deal' : ''} → ${k.status}${kids}. Revised result: tier ${k.tier}; campaign ${k.outcome.toLowerCase()}${k.reach !== 'none' && k.reach !== 'camp' ? `, proposed down to ${k.reach === 'full' ? 'the ad' : 'the ad set'}` : ''}.`;
   }
   T.patSentence = patSentence;
   /* Validate → Combinations (every observed combination; tut-validate.js): one row per combination, its analysis directly underneath */
@@ -368,12 +368,12 @@
       return `<button class="pr " role="row" data-p="${p.id}" aria-expanded="false" title="${esc(patSentence(k))}"><span class="pid">${p.id}</span><span class="pc c-${k.contact}">${CONTACT[k.contact][1]} <small>${esc(CONTACT[k.contact][0])}</small></span>
         ${dot(k.src.includes('P'), 'obs')}${dot(k.src.includes('G'), 'inf')}<span class="pn n-${k.name}">${k.src.includes('N') ? '● unique' : esc(NAME[k.name])}</span>
         <span class="pdt ${k.rej ? 'on rej' : ''}">${k.rej ? '✕' : '·'}</span><span class="pst">${esc(k.status)}</span>
-        <span class="pdepth">${['c', 's', 'a'].map((x, j) => `<i class="${k.depth.length > j && k.depth !== '-' ? 'on' : ''}">${'CSA'[j]}</i>`).join('')}</span><span class="pck" title="Evidence under the ad set · under the ad">${[k.sk, k.ak].map(x => ({ id: 'ID', name: 'name', none: '–' })[x]).join(' · ')}</span>
+        <span class="pdepth">${['c', 's', 'a'].map((x, j) => `<i class="${k.depth.length > j && k.depth !== '-' ? 'on' : ''}">${'CSA'[j]}</i>`).join('')}</span><span class="pck" title="Evidence under the ad set · under the ad (GHL nm = a GHL name with timing proof, PD nm = a Pipedrive name only, confl. = conflicting / ambiguous)">${[k.sk, k.ak].map(x => ({ id: 'ID', name: 'name', gname: 'GHL nm', pname: 'PD nm', conf: 'confl.', none: '–' })[x]).join(' · ')}</span>
         ${lv ? lv.tier : `<span class="ptier t-${k.tier}">${k.tier}</span>`}<span class="pdec-w">${lv ? lv.dec : `<span class="pdec ${DEC(k.outcome)}">${esc(k.outcome)}</span>`}${mine || ''}</span>
         <span class="preach">${({ full: 'ad', cas: 'ad set', camp: 'campaign', none: '—' })[(lv && lv.reach) || k.reach]}</span>
         <span class="pn2"><span class="pbar"><i style="width:${Math.max(1.5, 100 * p.n / P[0].n).toFixed(1)}%"></i></span><b>${AX.n(p.n)}</b><small>${AX.pct(p.n, N)}</small></span><span class="pw">${p.won || ''}</span></button>`;
     };
-    el.innerHTML = `<p class="ch-sub">All ${P.length} observed-evidence combinations, ranked by deal count (${AX.n(P.reduce((a, p) => a + p.n, 0))} of ${AX.n(N)} deals: every deal is in exactly one). A combination is formed from the evidence only: contact timing, sources, name status, campaign status, date check, depth found and the kind of ad set / ad evidence. Confidence and decision are results shown beside it, never part of it. Pick a level (Campaign, Ad set, Ad or all three) and open a combination: why it matters, Filter by values for your original worksheets, real example deals, the notebook's reasoning per level, and your own decision per level.</p><div class="val-combos"></div>`;
+    el.innerHTML = `<p class="ch-sub">All ${P.length} observed-evidence combinations, ranked by deal count (${AX.n(P.reduce((a, p) => a + p.n, 0))} of ${AX.n(N)} deals: every deal is in exactly one). A combination is formed from the evidence only, as the <b>revised recovery</b> reads it: contact timing, sources, name status, campaign status, date check, depth found and the kind of ad set / ad evidence (ID, GHL name with timing proof, Pipedrive name only, conflicting / ambiguous). Confidence and decision are results shown beside it, never part of it; switch the basis to compare the revised recovery with Contact Origin and the original notebook. Pick a level (Campaign, Ad set, Ad or all three) and open a combination: why it matters, Filter by values for your original worksheets, real example deals, the reasoning per level, and your own decision per level.</p><div class="val-combos"></div>`;
     T.VAL.render(el.querySelector('.val-combos'), { rowHtml, open: st.valOpen });
   }
 
@@ -416,7 +416,7 @@
   }
 
   /* ================================================================ 2 · REPRODUCE */
-  const TOPICS = { meta: 'Meta lookups', ghl: 'GHL contacts', pd: 'Pipedrive deals', rv: 'Review ledger (6.2)', ev: 'Derived evidence' };
+  const TOPICS = { meta: 'Meta lookups', ghl: 'GHL contacts', pd: 'Pipedrive deals', rv: 'Review ledger (6.2)', ev: 'Derived evidence', rx: 'Revised recovery · manual checks' };
   const LOCAL = [['meta', 'Meta Object Lookups - Dec 6 2026.xlsx'], ['ghl', 'DIM - Go High Level Contacts Table.xlsx'], ['pd', 'DIM - Pipedrive_API.xlsx'],
     ['rv', 'Meta_Attribution_…_Review_Snapshot.zip'], ['key', 'Ads_Tutorial_Private_Key.json']];
   T.verify = T.verify || {};
@@ -477,7 +477,7 @@
           <dt>Columns</dt><dd>${TS().cols(rc.where).concat((rc.show || []).filter(c => !TS().cols(rc.where).includes(c))).slice(0, 10).map(c => `<code>${esc(c)}</code>`).join(' ')}</dd>
           <dt>Filter</dt><dd>${TS().logic(rc.where)}<p class="muted small" style="margin:.3rem 0 0">Values compare after trimming spaces and ignoring case, as the notebook's <code>normalize()</code> does.</p></dd>
           ${rc.join ? `<dt>Join</dt><dd>${esc(rc.join)}</dd>` : ''}
-          <dt>Expected</dt><dd><b>${AX.n(ex.rows)}</b> rows${ex.distinct != null ? ` · <b>${AX.n(ex.distinct)}</b> distinct <code>${esc(rc.distinct)}</code>` : ''}${rc.nb ? ` <span class="nbref">= notebook: ${esc(rc.nb[1])} (${AX.n(rc.nb[0])}) ✓</span>` : ''}${rc.nb2 ? ` <span class="nbref">${esc(rc.nb2[1])}: ${AX.n(rc.nb2[0])} ✓</span>` : ''}</dd></dl>
+          <dt>Expected</dt><dd><b>${AX.n(ex.rows)}</b> rows${ex.distinct != null ? ` · <b>${AX.n(ex.distinct)}</b> distinct <code>${esc(rc.distinct)}</code>` : ''}${rc.nb ? ` <span class="nbref">= notebook: ${esc(rc.nb[1])} (${AX.n(rc.nb[0])}) ✓</span>` : ''}${rc.nb2 ? ` <span class="nbref">${esc(rc.nb2[1])}: ${AX.n(rc.nb2[0])} ✓</span>` : ''}${rc.rvx ? ` <span class="nbref">= ${esc(rc.rvx[1])} (${AX.n(rc.rvx[0])}) ✓</span>` : ''}</dd></dl>
         <div class="rc-act"><button class="btn primary" data-a="apply">Apply filters ↓</button>${needKey && !TS().key ? '<span class="muted small">Uses a confidential value: load your private key to apply it to the raw sheet.</span>' : ''}</div>
         <details class="more"><summary>Do it in Google Sheets</summary><div class="more-body">
           <ol class="gs-steps"><li>Open the original${TS().url(rc.book, rc.sheet) ? ` (<a href="${esc(TS().url(rc.book, rc.sheet))}" target="_blank" rel="noopener">${esc(rc.sheet)} ↗</a>)` : ''} and work in a <b>copy</b> or a filter view: never edit the source.</li>
@@ -611,9 +611,9 @@
     const d = (x, y) => { const v = x - y; return v === 0 ? '<span class="muted">±0</span>' : `<span class="${v > 0 ? 'up' : 'down'}">${v > 0 ? '+' : '−'}${AX.n(Math.abs(v))}</span>`; };
     el.innerHTML = intro('Change an assumption, see which deals move',
       'Each policy re-runs the notebook\'s own rules on all deals with one assumption changed. These are hypothetical: the notebook\'s decision is the baseline, and every changed deal can be filtered and replayed.') +
-      `<div class="card tcard"><h3>Policies on all ${AX.n(N)} deals</h3><p class="sub">Proposed = would be written if approved. The notebook is the baseline; <b>Contact Origin</b> is the labelled alternative basis. Click a policy to see which deals change and why.</p>
+      `<div class="card tcard"><h3>Policies on all ${AX.n(N)} deals</h3><p class="sub">Proposed = would be written if approved. The notebook is the baseline; <b>Revised recovery</b> (the basis the combinations are formed on) and <b>Contact Origin</b> (the previous results) are labelled alternative bases. Click a policy to see which deals change and why.</p>
         <table class="tbl pol"><thead><tr><th>Policy</th><th class="r">Deals with a proposal</th><th class="r">Fields proposed</th><th class="r">High</th><th class="r">Medium</th><th class="r">Campaign decision changes</th></tr></thead><tbody>
-        ${P.map(p => `<tr class="${p.k === 'nb' ? 'base' : p.k === 'co' ? 'alt' : ''}" data-p="${p.k}"><td><b>${esc(p.t)}</b><div class="muted small">${esc(p.d)}</div></td><td class="r">${AX.n(p.m.deals)} ${p.k === 'nb' ? '' : d(p.m.deals, nb.m.deals)}</td><td class="r">${AX.n(p.m.fields)} ${p.k === 'nb' ? '' : d(p.m.fields, nb.m.fields)}</td><td class="r">${AX.n(p.m.high)}</td><td class="r">${AX.n(p.m.medium)}</td><td class="r">${p.k === 'nb' ? '<span class="muted">baseline</span>' : `<b>${AX.n(p.ctr)}</b><div class="muted small">${AX.n(p.changed)} deals with any field change${Object.entries(p.m.chg || {}).filter(([f, v]) => v && f !== 'campaign').length ? ': ' + Object.entries(p.m.chg).filter(([f, v]) => v && f !== 'campaign').map(([f, v]) => `${({ adset: 'ad set', ad: 'ad', click: 'Click ID', referral: 'Referral URL' })[f]} ${AX.n(v)}`).join(', ') : ''}</div>`}</td></tr>`).join('')}</tbody></table>
+        ${P.map(p => `<tr class="${p.k === 'nb' ? 'base' : p.k === 'co' || p.k === 'rv' ? 'alt' : ''}" data-p="${p.k}"><td><b>${esc(p.t)}</b><div class="muted small">${esc(p.d)}</div></td><td class="r">${AX.n(p.m.deals)} ${p.k === 'nb' ? '' : d(p.m.deals, nb.m.deals)}</td><td class="r">${AX.n(p.m.fields)} ${p.k === 'nb' ? '' : d(p.m.fields, nb.m.fields)}</td><td class="r">${AX.n(p.m.high)}</td><td class="r">${AX.n(p.m.medium)}</td><td class="r">${p.k === 'nb' ? '<span class="muted">baseline</span>' : `<b>${AX.n(p.ctr)}</b><div class="muted small">${AX.n(p.changed)} deals with any field change${Object.entries(p.m.chg || {}).filter(([f, v]) => v && f !== 'campaign').length ? ': ' + Object.entries(p.m.chg).filter(([f, v]) => v && f !== 'campaign').map(([f, v]) => `${({ adset: 'ad set', ad: 'ad', click: 'Click ID', referral: 'Referral URL' })[f]} ${AX.n(v)}`).join(', ') : ''}</div>`}</td></tr>`).join('')}</tbody></table>
         <div class="pol-detail"></div></div>
       <div class="card tcard sims"><h3>The approval scenarios in the explorer</h3><p class="sub">The explorer's simulator applies approval policies to the notebook's actual proposals (no rule changes). Campaign field connected per scenario:</p><div class="simrow"></div></div>
       <div class="rec-exp"></div>`;
@@ -649,11 +649,59 @@
         host.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     }
+    /* Revised recovery (recovery_v2.py): the notebook's 6.1 / 6.2 code on revised candidates; compared with Contact Origin
+       (the previous results) and the original notebook. No engine option: the per-deal results are build outputs. */
+    function rvPanel(p) {
+      const R = p.ra, B = R.basis, t = R.tot, pc = (v, of) => ` <small class="muted">${AX.pct(v, of)}</small>`;
+      const LV = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', click: 'Click ID', referral: 'Referral URL', full: 'Full hierarchy' };
+      const covRows = ['campaign', 'adset', 'ad', 'full', 'click', 'referral'].map(f => { const c = R.cov[f]; return `<tr class="${f === 'full' ? 'sum' : ''}"><td><b>${LV[f]}</b></td>${c.map(x => `<td class="r">${AX.n(x[0])}${pc(x[0], t.n)}</td>`).join('')}<td class="r">${d(c[2][0], c[1][0])}</td><td class="r">${AX.n(c[0][1])} → <b>${AX.n(c[2][1])}</b></td><td class="r">${AX.n(c[0][2])} → <b>${AX.n(c[2][2])}</b></td></tr>`; }).join('');
+      const fr = R.fields;
+      const newT = ['campaign', 'adset', 'ad'].map(f => R.new[f].length ? R.new[f].map((x, i) => `<tr>${i ? '' : `<td rowspan="${R.new[f].length}"><b>${LV[f]}</b></td>`}<td>${esc(x[0])}</td><td class="r"><b>${AX.n(x[1])}</b></td><td class="r">${AX.n(x[2])}</td><td class="r">${AX.n(x[3])}</td></tr>`).join('') : '').join('');
+      const lostT = ['campaign', 'adset', 'ad'].flatMap(f => R.lost[f].map(x => `${LV[f]}: ${AX.n(x[2])} · ${esc(x[1])} (${esc(x[0])})`));
+      const heldT = ['campaign', 'adset', 'ad'].map(f => R.held[f].map((x, i) => `<tr>${i ? '' : `<td rowspan="${R.held[f].length}"><b>${LV[f]}</b></td>`}<td><span class="pdec ${DEC(x[0])}">${esc(x[0])}</span></td><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td class="r">${AX.n(x[3])}</td></tr>`).join('')).join('');
+      const ag = R.agree.map(x => `<tr><td>${esc(x[0])}</td><td class="r">${AX.n(x[1])}</td><td class="r">${AX.n(x[2])}</td><td class="r">${(100 * x[2] / (x[1] + x[2])).toFixed(1)}%</td></tr>`).join('');
+      const m = R.man, cref = AX.camp(m.camp), dl = j => m.lv[j].map(o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k.replace('Proposed ', 'Prop. '))} ${AX.n(v)}`).join(' · '));
+      const md = m.deal, rvLab = { 0: '', 1: md.lab[0], 2: md.lab[1] };
+      return `<div class="hyptag co">Revised recovery · the basis the combinations are formed on · hypothetical until approved</div>
+        <p class="small">${esc(p.d)}</p>
+        <table class="tbl cotbl"><thead><tr><th>Existing + proposed, share of ${AX.n(t.n)} deals</th>${B.map(b => `<th class="r">${esc(b)}</th>`).join('')}<th class="r">Δ vs Contact Origin</th><th class="r">Qualified (of ${AX.n(t.q)}): notebook → revised</th><th class="r">Won (of ${AX.n(t.w)})</th></tr></thead><tbody>${covRows}
+          <tr class="sum"><td><b>Proposed fields (all five)</b> <small class="muted">High / Medium</small></td>${fr.map(x => `<td class="r">${AX.n(x[0])} <small class="muted">${AX.n(x[1])} / ${AX.n(x[2])}</small></td>`).join('')}<td class="r">${d(fr[2][0], fr[1][0])}</td><td></td><td></td></tr>
+          <tr><td>Deals with any proposal</td>${fr.map(x => `<td class="r">${AX.n(x[3])}</td>`).join('')}<td class="r">${d(fr[2][3], fr[1][3])}</td><td></td><td></td></tr></tbody></table>
+        <p class="small muted">Coverage rows count proposed fields only (existing values are preserved and never overwritten: Referral URL keeps its ${AX.n(474)} existing values). High stays ${AX.n(fr[2][1])}: no new rule reaches High.</p>
+        <h4 class="sec-h4">What the revised rules add, against Contact Origin (the previous results)</h4>
+        <table class="tbl cotbl"><thead><tr><th>Level</th><th>Method</th><th class="r">Deals</th><th class="r">Qualified</th><th class="r">Won</th></tr></thead><tbody>${newT}</tbody></table>
+        <p class="small muted">Name fields used by the new name-based proposals (a deal can use several): ad set — ${R.byfield.adset.map(x => `${esc(x[0])} ${AX.n(x[1])}`).join(' · ')}; ad — ${R.byfield.ad.map(x => `${esc(x[0])} ${AX.n(x[1])}`).join(' · ')}.
+          Confidence of the new proposals: all Medium except ${AX.n((R.newtier.adset['Proposed High'] || 0) + (R.newtier.ad['Proposed High'] || 0))} High (ID evidence under a newly accepted parent).
+          ${lostT.length ? `No longer proposed: ${lostT.join('; ')} — new captures contradict the earlier evidence, so they are held rather than chosen by majority.` : ''}</p>
+        <h4 class="sec-h4">Why held deals can now be proposed</h4>
+        <ul class="vul small">
+          <li><b>Campaign (R8, ${AX.n(R.r8["agrees with the deal's name"] + R.r8['deal name blank / unmapped / reused (contains it)'])} deals):</b> the deal's name alone was Review. A contact created within 24 h of the deal that names the same campaign (GHL utm_campaign or the landing page's utm_campaign=) adds a second, timed capture. Held instead: ${AX.n(R.r8['contradicts the deal\'s name'] || 0)} where it contradicts the deal's name (→ conflict), ${AX.n(R.r8['GHL-named campaign not dated before the deal'] || 0)} where that campaign is not dated on or before the deal, ${AX.n(R.r8['GHL captures name two campaigns'] || 0)} naming two campaigns.</li>
+          <li><b>Ad set / ad names (R2–R5, R7):</b> every name field is read at both levels (this campaign family wrote the ad set into UTM_Content / utm_content and the ad into utm_term), names narrow each other across levels (“Video Ad #1” ran in three ad sets; the ad set name picks one), and Pipedrive + GHL captures are intersected. A name-only result is Medium only with GHL timing proof (contact within 24 h, or the contact origin) under an accepted parent.</li>
+          <li><b>Historical names (R1):</b> ${AX.n(R.r1.maps)} (campaign, name) → ad set mappings learned only from records carrying the ID in the same capture, each supported by two or more contacts or deals and never contradicted; ${AX.n(R.r1.single_support)} single-capture names were not used. The notebook's alias table paired names with any recovered ID, so ad names had become ad set aliases.</li>
+          <li><b>Ad set dates (R6):</b> on ${AX.n(R.r6)} deals the proposed ad set exists only through Ads (no Ad_Sets row) and is dated by its earliest ad — an ad set cannot be younger than its own ads. Decisive for ${AX.n((R.new.adset.find(x => /R6/.test(x[0])) || [0, 0])[1])} deals; the others also pass through their own dated ad.</li></ul>
+        <h4 class="sec-h4">What must stay held, and why</h4>
+        <table class="tbl cotbl"><thead><tr><th>Level</th><th>Revised decision</th><th>Reason</th><th>Evidence</th><th class="r">Deals</th></tr></thead><tbody>${heldT}</tbody></table>
+        <p class="small muted">Pipedrive-only names carry no capture time and are often copied from an earlier first touch; measured against an ID on the same deal they disagree about one time in five, so they stay Review. Conflicts, ambiguous names, impossible dates, hierarchy breaks and existing values are never proposed. Repeated copies of one capture are not counted as independent corroboration.</p>
+        <details class="vhow small"><summary>Measured agreement of name evidence with an ID on the same deal (untouched snapshot)</summary>
+          <table class="tbl cotbl"><thead><tr><th>Comparison</th><th class="r">Agree</th><th class="r">Disagree</th><th class="r">Disagree %</th></tr></thead><tbody>${ag}</tbody></table></details>
+        <h4 class="sec-h4">Manual validation examples, rechecked on the untouched snapshot</h4>
+        <ul class="vul small">
+          <li><b>${cref ? esc(cref[0]) : 'Campaign'}</b> <span class="muted">${cref ? esc(cref[1]) : ''}</span>: ${AX.n(m.n)} paid-Meta deals (recipe R31). Campaign — ${B.map((b, i) => `${esc(b)}: ${dl(0)[i]}`).join('; ')}. Ad set — ${B.map((b, i) => `${esc(b)}: ${dl(1)[i]}`).join('; ')}. Ad — ${B.map((b, i) => `${esc(b)}: ${dl(2)[i]}`).join('; ')}.</li>
+          <li>Its three ad sets exist only through Ads (none on Ad_Sets): ${m.sets.map(x => `${esc(x[0])} ${esc((AX.adset(x[1]) || ['?'])[0])} proposed on ${AX.n(x[5])} → <b>${AX.n(x[3])}</b> deals, its “Video Ad #1” ${esc((AX.ad(x[2]) || ['?'])[0])} on ${AX.n(x[6])} → <b>${AX.n(x[4])}</b>`).join('; ')} (original notebook → revised recovery). UTM_Content holds the ad set name on 1,041 deals (R32); GHL utm_content “Video Ad #1” on 185 contacts, split by utm_term (R15), 18 with an ad ID (R16).</li>
+          <li><b>${esc(md.a)}</b> (the deal checked by hand): no IDs on the contact; the landing page carries the campaign ID and the contact was created about an hour before the deal. Campaign ${esc(md.dec[0][2])} (${esc(md.cs)}); ad set ${esc(md.dec[1][0])} → <b>${esc(md.dec[1][2])}</b> and ad ${esc(md.dec[2][0])} → <b>${esc(md.dec[2][2])}</b> (${esc(rvLab[1])}), ad set ${esc((AX.adset(md.cand[1]) || ['?'])[0])}, ad ${esc((AX.ad(md.cand[2]) || ['?'])[0])}.</li></ul>
+        <div class="pf-btns"><button class="btn sm" data-a="rvnew">Filter the ${AX.n(R.wnew.n)} deals with a new proposal →</button>${['R31', 'R32', 'R15', 'R16', 'R61', 'R62', 'R63', 'R64'].map(r => `<button class="btn sm" data-a="rec" data-r="${r}">${r} →</button>`).join('')}</div>`;
+    }
+    function rvClick(e, p) {
+      const b = e.target.closest('[data-a]'); if (!b) return;
+      if (b.dataset.a === 'rec') return goReproduce({ recipe: b.dataset.r });
+      if (b.dataset.a === 'rvnew') return goReproduce({ recipe: { id: 'Exp_rv', title: 'Revised recovery: deals with a field proposed that the notebook does not propose', book: 'ev', sheet: 'Deal_Evidence', where: p.ra.wnew.where, expect: { rows: p.ra.wnew.n }, show: ['Deal', 'Contact', 'Dec_campaign', 'Rv_dec_campaign', 'Dec_adset', 'Rv_dec_adset', 'Dec_ad', 'Rv_dec_ad', 'Rv_adset_label', 'Rv_adset_fields'], why: 'Dec_* = the original notebook; Rv_* = the revised recovery (the notebook\'s 6.2 code on revised candidates).' } });
+    }
     const v0 = { v: null };
     const showPol = k => {
       const p = P.find(x => x.k === k); el.querySelectorAll('tr[data-p]').forEach(r => r.classList.toggle('on', r.dataset.p === k));
       if (k === 'nb') { det.innerHTML = '<p class="muted small">The baseline equals the review ledger on every deal.</p>'; return; }
       if (k === 'co') { det.innerHTML = coPanel(p); det.onclick = e => coClick(e, p); return; }
+      if (k === 'rv') { det.innerHTML = rvPanel(p); det.onclick = e => rvClick(e, p); return; }
       det.innerHTML = `<div class="hyptag">Hypothetical · ${esc(p.t)}</div><p class="small">${esc(p.d)} Field totals move by ${d(p.m.fields, nb.m.fields)} (High ${d(p.m.high, nb.m.high)}, Medium ${d(p.m.medium, nb.m.medium)}).</p>
         ${p.tr.length ? `<table class="tbl trs"><thead><tr><th>Campaign decision: notebook → policy</th><th class="r">Deals</th><th></th></tr></thead><tbody>${p.tr.map((t, i) => `<tr><td><span class="pdec ${DEC(t.from)}">${esc(t.from)}</span> → <span class="pdec ${DEC(t.to)}">${esc(t.to)}</span></td><td class="r"><b>${AX.n(t.n)}</b></td><td class="r"><button class="btn sm" data-tr="${i}" data-a="filter">Filter these deals →</button>${t.ex.some(a => T.data.recs[a]) ? `<button class="btn sm" data-tr="${i}" data-a="replay">Replay an example ↓</button>` : ''}</td></tr>`).join('')}</tbody></table>${p.ctr > p.tr.reduce((a, t) => a + t.n, 0) ? '<p class="muted small">Smaller transitions not listed; “Filter all changes” includes them.</p>' : ''}
           <button class="btn sm" data-a="all">Filter all ${AX.n(p.ctr)} campaign changes →</button>` : '<p class="muted">No campaign decision changes under this policy.</p>'}`;
@@ -675,7 +723,7 @@
     const M = AX.M, SC = D.scenarios;
     el.querySelector('.simrow').innerHTML = SC.map((s, k) => { const c = M.summary(k).fields.campaign.conn + (k === 5 ? M.summary(k).fields.campaign.byEntry[5] : 0); return `<button class="simb" data-s="${k}"><span class="sk">${s.key}</span><b>${esc(s.label)}</b><span class="muted small">${AX.n(c)} deals · ${AX.pct(c, N)}</span></button>`; }).join('');
     el.querySelector('.simrow').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; const t = document.querySelector(`#scenList .scen[data-s="${b.dataset.s}"]`); if (t) t.click(); document.getElementById('simulator').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    showPol('co');
+    showPol('rv');
     recordExperiments(el.querySelector('.rec-exp'));
   }
 
@@ -708,6 +756,12 @@
         ev: [`${AX.n(P.co.cw.origin.n)} deals have a contact older than a day whose ID and the deal's own campaign name agree. The notebook already proposes their campaign at Medium.`, `Contact Origin also proposes their contact's ad set and ad (${AX.n(P.co.cw.fields.n)} deals): ${fx(P.co, 'fields') >= 0 ? '+' : ''}${AX.n(fx(P.co, 'fields'))} fields, full hierarchy ${AX.n(nb.m.full)} → ${AX.n(P.co.m.full)} deals (${AX.pct(P.co.m.full, N)}).`, 'Click ID and Referral URL keep the conservative one-day rule; conflicts, dates, hierarchy and existing fields are unchanged. The name agreement is repeated evidence from the same contact record, so it supports origin, not the booking click.'],
         opts: ['Approve it as its own Medium group, labelled Contact Origin, after a sample check against the booking records', 'Keep the notebook rules: hold ad set and ad for older contacts'], def: 0,
         why: 'Contact-origin attribution answers which ad brought the person in. It is consistent across the three levels and clearly labelled; whether it is the attribution you want for the deal is a business decision.', recipes: ['R51'] },
+      { id: 'revised', g: 'rec', t: 'Adopt the revised recovery as labelled Medium groups', q: 'Should names read in any field, intersected across Pipedrive and GHL and timed by a GHL contact, propose campaign, ad set and ad?',
+        ev: P.rv ? [`Proposed fields ${AX.n(nb.m.fields)} (notebook) → ${AX.n(P.co.m.fields)} (Contact Origin) → ${AX.n(P.rv.m.fields)} (revised); full hierarchy ${AX.n(nb.m.full)} → ${AX.n(P.co.m.full)} → ${AX.n(P.rv.m.full)} deals (${AX.pct(P.rv.m.full, N)}). High is unchanged (${AX.n(P.rv.m.high)}).`,
+          `Campaign: ${AX.n(P.rv.ra.new.campaign.reduce((a, x) => a + x[1], 0))} name-only deals gain a timed GHL capture of the same campaign (R61). Ad set / ad: names in UTM_Content / utm_content / utm_term, combined across levels; Medium only under an accepted parent with GHL timing proof (R62).`,
+          `Still held: Pipedrive-only names (${AX.n((P.rv.ra.held.adset.find(x => x[2] === 'Pipedrive name only') || [0, 0, 0, 0])[3])} ad sets, R63), conflicts and ambiguous names (${AX.n((P.rv.ra.held.adset.find(x => x[2] === 'conflicting / ambiguous') || [0, 0, 0, 0])[3])} ad sets, R64), impossible dates and hierarchy breaks.`] : [],
+        opts: ['Approve as its own Medium groups (GHL campaign name within 24 h; GHL name within 24 h / contact origin) after a sample check', 'Approve only the campaign rule (R8) for now', 'Keep the notebook rules'], def: 0,
+        why: 'Every new proposal rests on two captures that agree, one of them timed within 24 h of the deal; measured against IDs on the same deals, such names disagree with them about 1.3% of the time. Nothing reaches High, and no safeguard was relaxed.', recipes: ['R61', 'R62', 'R63', 'R64'] },
       { id: 'names', g: 'rec', t: 'Keep name-only deals on hold; use names only as corroboration', q: 'How should deals supported only by an exact campaign name be handled?',
         ev: [`${AX.n(nameOnly)} deals have only name evidence for the campaign; ${nameOnlyProp ? AX.n(nameOnlyProp) + ' are proposed' : 'none is proposed: the notebook holds them all (Review tier)'}.`, `As corroboration names matter: without name matching, ${AX.n(-fx(P.noname, 'deals'))} fewer deals would have a proposal (${AX.n(-fx(P.noname, 'fields'))} fewer fields).`, 'Only names that map to exactly one campaign are used; reused names never are.'],
         opts: ['Keep held; spot-check a sample of name-only deals before changing the rule', 'Allow unique-name matches as Medium proposals', 'Drop name matching entirely'], def: 0,

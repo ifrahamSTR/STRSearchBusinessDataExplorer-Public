@@ -693,3 +693,7 @@ h5.vlvh { margin: .7rem 0 .35rem; font-size: .8rem; text-transform: uppercase; l
 .alt { border-style: dashed; }
 .cotbl td, .cotbl th { font-size: .78rem; }
 .pf-btns { display: inline-flex; gap: .35rem; flex-wrap: wrap; }
+/* Experiment · revised recovery audit */
+.sec-h4 { font-size: .86rem; margin: 1rem 0 .35rem; }
+.pol-detail .cotbl { margin: .3rem 0 .4rem; }
+.pol-detail .pf-btns { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
