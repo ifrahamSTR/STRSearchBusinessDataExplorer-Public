@@ -40,6 +40,8 @@
     navigator.clipboard.writeText(b.dataset.copy).then(() => { b.classList.add('ok'); b.textContent = was === '⧉' ? '✓' : 'Copied ✓'; setTimeout(() => { b.classList.remove('ok'); b.textContent = was; }, 1100); });
   });
 
+  if (AX.WSV) AX.WSV.init({ idCell, idText, nameOf, hasIds, copyBtn });
+
   /* ------------------------------------------------------------ header: where the work stands (all tabs) */
   const fmtDay = s => (s || '').slice(8, 10).replace(/^0/, '') + ' Dec';
   const bars = (parts, total) => `<span class="ws-sbar" aria-hidden="true">${parts.map(([v, c]) => v > 0 ? `<i class="${c}" style="width:${(100 * v / total).toFixed(2)}%"></i>` : '').join('')}</span>`;
@@ -104,48 +106,28 @@
     ({ meta: renderMeta, ghl: renderGhl, pipedrive: renderPipedrive })[k]();
   }
 
-  /* ------------------------------------------------------------ GHL: what we started with, what we did, what remains */
+  /* ------------------------------------------------------------ GHL: the cluster board first (ws-clusters.js), then the journey */
   const CAT = { R: 'Deterministic · awaiting OK', M: 'Needs your approval', X: 'Insufficient / contradictory', D: 'Completed', N: 'Nothing to recover' };
   const LABEL_ = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', '*': 'Per contact' };
-  const KIND = { approve: 'Approve one candidate', pick: 'Pick a candidate', later: 'Later visit', contra: 'Contradictions' };
-  const ACTION = { approve: 'Approve the Meta object, or reject it', pick: 'Pick one candidate, or leave blank',
-    later: 'One switch: accept all later-visit IDs, or keep them blank', contra: 'Decide contact by contact' };
-  const PAGE = 25;
-  const gs = { g: 'all', q: '', open: new Set(), all: false, base: 'all' };
-  const RD = () => W.reassess.decisions;
-  function decMatch(d, q) {
-    if (gs.g !== 'all' && d.kind !== gs.g) return false;
-    if (!q) return true;
-    if ((d.id + ' ' + d.name + ' ' + d.reason + ' ' + d.old.join(' ')).toLowerCase().includes(q)) return true;
-    if (d.lv !== '*' && d.cands.some(i => (idText(d.lv, i) + ' ' + nameOf(d.lv, i)).toLowerCase().includes(q))) return true;
-    return /^\d+$/.test(q) && d.rows.some(([a, b]) => +q >= a && +q <= b);
-  }
+  const gs = { base: 'all' };
   function renderGhl() {
-    const el = document.getElementById('wsPanel-ghl'), RS = W.reassess.summary;
-    const nc = RD().reduce((s, d) => s + d.contacts, 0);
-    el.innerHTML = `
-      <section class="ws-sec"><div class="ws-sech"><h2>1 · Where we started and where we are</h2><div id="wsBase"></div></div>
+    const el = document.getElementById('wsPanel-ghl');
+    if (!AX.WSV || !window.ADS_WSV) { el.innerHTML = '<p class="muted">Validation data missing (data/workspace-val.js).</p>'; return; }
+    const slots = {
+      stand: `<details class="ws-plan"><summary><b>Where all ${n(W.n)} contacts stand</b> <span class="small muted">— Meta-advertising evidence classes and the status clusters</span></summary><div id="wsStand"></div></details>`,
+      meth: `<div id="wsMeth"></div>`,
+      prog: `<details class="ws-plan"><summary><b>Coverage table</b> <span class="small muted">— original · written · proposals, on all contacts or the Meta-evidence base</span></summary><div class="ws-sech"><span></span><div id="wsBase"></div></div>
         <div class="tbl-wrap"><table class="tbl ws-prog4"><thead><tr><th>Parameter</th><th class="r">Original</th><th class="r">Now (written)</th><th>Original <span class="ws-lg o"></span> · written since <span class="ws-lg w"></span> · deterministic proposal <span class="ws-lg p"></span></th><th class="r">Coverage</th><th class="r">In a decision</th></tr></thead><tbody id="wsProg"></tbody></table></div>
-        <p class="small muted ws-note" id="wsBaseNote"></p></section>
-      <section class="ws-sec"><div class="ws-sech"><h2>2 · What got us here</h2><span class="small muted">cells written per method · a contact can gain cells from several methods</span></div><div id="wsMeth"></div></section>
-      <section class="ws-sec"><div class="ws-sech"><h2>3 · What remains</h2></div><div id="wsLoad"></div><div id="wsDet"></div>
-        <div class="ws-dechead"><h3>Decisions that need you</h3><span class="small muted">${RD().length} decisions · ${n(nc)} contacts · most contacts first. Each is taken once and covers every contact listed. Nothing is written until you approve.</span></div>
-        <div class="ws-tools"><div id="wsGrp"></div><input type="search" id="wsQ" placeholder="Search UTM name, Meta name or ID, old Q number, sheet row…" aria-label="Search decisions"><span class="small muted" id="wsCount"></span></div>
-        <div class="tbl-wrap"><table class="tbl ws-dec"><thead><tr><th></th><th>#</th><th class="r">Contacts</th><th>Level</th><th>UTM name</th><th>Meta candidate(s)</th><th>Why it needs you</th><th>Action</th></tr></thead><tbody id="wsBody"></tbody></table></div>
-        <div id="wsMore"></div></section>
-      <details class="ws-plan"><summary><b>Where all ${n(W.n)} contacts stand</b> <span class="small muted">— every contact in exactly one cluster after the 12 Dec reassessment</span></summary><div id="wsStand"></div></details>
-      <details class="ws-plan"><summary><b>The 76 decisions of 11 Dec → what happened to each</b> <span class="small muted">— traceability</span></summary><div id="wsOld"></div></details>
-      <details class="ws-plan"><summary><b>How the reassessment decides</b> <span class="small muted">— rules, independence, back-test</span></summary><div id="wsRules"></div></details>
-      <p class="small muted ws-note">Approved decisions are added to <code>GHL Fill Ups</code> (Colab, Chapter 5 · previously approved recoveries) as an explicit table, so the cleaned tab stays reproducible from the original sheets; the notebook then writes only those cells and reads them back. Audit files (private): <code>GHL_Decisions_Reassessment_${W.reassess.date}.xlsx</code>, <code>GHL_FillUps_Executed_2026-12-11.xlsx</code>.</p>`;
+        <p class="small muted ws-note" id="wsBaseNote"></p></details>`,
+      load: `<div id="wsLoad"></div><div id="wsDet"></div>
+        <details class="ws-plan"><summary><b>The 76 decisions of 11 Dec → what happened to each</b> <span class="small muted">— traceability (Q001–Q076)</span></summary><div id="wsOld"></div></details>`,
+      rules: `<details class="ws-plan"><summary><b>How the reassessment decides</b> <span class="small muted">— rules, independence, and the replay on known IDs (support for the evidence, never a substitute)</span></summary><div id="wsRules"></div></details>`
+    };
+    el.innerHTML = `<div id="wvGhl"></div>${AX.WSV.journey(slots)}
+      <p class="small muted ws-note">Approved choices are added to <code>GHL Fill Ups</code> (Colab) as an explicit, reviewable table, so the cleaned tab stays reproducible from the original sheets; the notebook writes only those cells and reads them back. Audit files (private): <code>GHL_Decisions_Reassessment_${W.reassess.date}.xlsx</code>, <code>GHL_FillUps_Executed_2026-12-11.xlsx</code>.</p>`;
+    AX.WSV.ghlBoard(document.getElementById('wvGhl'));
     AX.seg($('#wsBase', el), [['all', 'All ' + n(W.n) + ' contacts'], ['meta', 'Meta-ad evidence · ' + n(W.completeness.campaign.meta_n)]], gs.base, v => { gs.base = v; drawProg(); });
-    AX.seg($('#wsGrp', el), [['all', 'All']].concat(Object.entries(KIND).map(([k, l]) => [k, l + ' · ' + RD().filter(d => d.kind === k).length])), gs.g, v => { gs.g = v; drawGhl(); });
-    $('#wsQ', el).addEventListener('input', e => { gs.q = e.target.value.trim().toLowerCase(); drawGhl(); });
-    $('#wsBody', el).addEventListener('click', e => {
-      const t = e.target.closest('.ws-tog'); if (!t) return;
-      const id = t.closest('tr').dataset.c; gs.open.has(id) ? gs.open.delete(id) : gs.open.add(id); drawGhl();
-    });
-    el.addEventListener('click', e => { if (e.target.id === 'wsAll') { gs.all = !gs.all; drawGhl(); } });
-    drawProg(); drawMeth(); drawLoad(); drawStand(); drawOld(); drawRules(); drawGhl();
+    drawProg(); drawMeth(); drawLoad(); drawStand(); drawOld(); drawRules();
   }
   function drawProg() {
     const C = W.completeness, meta = gs.base === 'meta', pend = W.reassess.summary.pending_by_level;
@@ -183,31 +165,6 @@
       ${RS.fill_levels.adset ? `Every ad set is one without a Meta name, pinned by the contact's verified campaign + its ad name + the ad set name that ≥ 2 other contacts showed next to that ad set ID (their IDs from the raw tab or their own URL).` : ''}
       Back-test of the evidence patterns used: ${bt.map(b => `${LABEL_[b.level]} — ${esc(b.evidence)}: ${n(b.tested)} predictions, ${b.wrong} wrong`).join('; ')}. Every proposal equals the 11 Dec queue's own single candidate.
       Clears ${R.cleared.length} decisions fully (${R.cleared.join(', ')}) and parts of others. <b>Your OK writes them</b>, from the notebook, to <code>Copy of GHL_Contacts</code> only.</div></div>`;
-  }
-  function candHtml(d) {
-    if (d.lv === '*') return '<span class="small muted">differs per contact</span>';
-    if (!d.cands.length) return '<span class="small muted">–</span>';
-    const shown = d.cands.slice(0, 3).map(i => `<div class="ws-cand">${idCell(d.lv, i)} <span class="small muted">${esc(nameOf(d.lv, i))}</span></div>`).join('');
-    return shown + (d.cands.length > 3 ? `<div class="small muted">+${d.cands.length - 3} more (expand)</div>` : '');
-  }
-  function drawGhl() {
-    const L = RD().filter(d => decMatch(d, gs.q)), body = document.getElementById('wsBody');
-    const show = gs.all || gs.q ? L : L.slice(0, PAGE);
-    document.getElementById('wsCount').textContent = `${L.length} decisions · ${n(L.reduce((s, d) => s + d.contacts, 0))} contacts`;
-    body.innerHTML = show.map(d => {
-      const open = gs.open.has(d.id);
-      return `<tr class="ws-row${open ? ' is-open' : ''}" data-c="${d.id}"><td><button type="button" class="ws-tog" aria-expanded="${open}" aria-label="Expand ${d.id}">${open ? '▾' : '▸'}</button></td>
-        <td class="ws-cid">${d.id}</td><td class="r"><b>${n(d.contacts)}</b></td><td class="small">${LABEL_[d.lv]}</td>
-        <td>${d.name ? esc(d.name) + copyBtn(d.name, 'Copy UTM name') : '<span class="small muted">–</span>'}</td>
-        <td>${candHtml(d)}</td><td class="small">${esc(d.reason)}${d.evidence ? `<div class="muted">evidence: ${esc(d.evidence)}</div>` : ''}</td>
-        <td class="small">${esc(ACTION[d.kind])}<div class="muted">replaces ${d.old.slice(0, 4).join(', ')}${d.old.length > 4 ? ' …' : ''}</div></td></tr>
-        ${open ? `<tr class="ws-detail"><td></td><td colspan="7">${decDetail(d)}</td></tr>` : ''}`;
-    }).join('') || '<tr><td colspan="8" class="muted">No decision matches.</td></tr>';
-    document.getElementById('wsMore').innerHTML = !gs.q && L.length > PAGE ? `<button type="button" class="btn sm" id="wsAll">${gs.all ? 'Show the first ' + PAGE : 'Show all ' + L.length + ' decisions'}</button>` : '';
-  }
-  function decDetail(d) {
-    const cands = d.lv !== '*' && d.cands.length > 3 ? `<div class="ws-cands">${d.cands.map(i => `<div class="ws-cand">${idCell(d.lv, i)} <span class="small muted">${esc(nameOf(d.lv, i))}</span></div>`).join('')}</div>` : '';
-    return `${cands}<p class="small">Replaces the 11 Dec decisions ${d.old.join(', ')}. Sheet rows (${n(d.contacts)}): <span class="ws-rows">${ranges(d.rows.slice(0, 80))}${d.rows.length > 80 ? ' …' : ''}</span>${copyBtn(rowList(d.rows), 'Copy row numbers')}${d.p001 ? ` <span class="muted">· ${n(d.p001)} carry P001 values</span>` : ''}</p>`;
   }
   function drawStand() {
     const fam = (title, L) => `<tr class="ws-fam"><td colspan="5"><b>${title}</b></td></tr>` + L.map(c => `<tr><td class="ws-cid">${c.id}</td><td><span class="ws-cat c-${c.cat}">${CAT[c.cat] || c.cat}</span></td><td class="small">${esc(c.label)}</td><td class="r">${n(c.contacts)}</td><td class="r small muted">${c.meta != null ? n(c.meta) : ''}</td></tr>`).join('');
@@ -302,27 +259,28 @@
   function renderPipedrive() {
     const el = document.getElementById('wsPanel-pipedrive'), P = W.pd, S = P.summary;
     const ag = S.agree.campaign;
-    el.innerHTML = `
-      <section class="ws-sec"><div class="ws-sech"><h2>1 · Coverage of the ${n(S.deals)} deals of interest</h2><div id="wsPbase"></div></div>
+    const Cn = P.clusters.filter(c => c.cat === 'C').reduce((s, c) => s + c.deals, 0);
+    const fun = [['Deals of interest', S.deals], ['A GHL contact has the e-mail', S.matched], ['With Meta-advertising evidence', S.meta_ev], ['Complete from GHL today', Cn]];
+    el.innerHTML = `<div id="wvPd"></div>
+      <section class="ws-sec wv-journey"><div class="ws-sech"><h2>How the GHL join reaches the deals</h2><span class="small muted">coverage, the join, the previous combinations · open any step</span></div>
+      <details class="wv-j" open><summary><b>1 · The join funnel</b> <span class="small muted">— from ${n(S.deals)} deals to the ones GHL completes today</span></summary><div class="wv-jb">
+        <div class="tbl-wrap"><table class="tbl wv-jt"><tbody>${fun.map(([l, v]) => `<tr><td>${l}</td><td class="wv-jbar"><span class="wv-bar"><i class="s-done" style="width:${(100 * v / S.deals).toFixed(2)}%" data-tip="${l}: ${n(v)}"></i></span></td><td class="r"><b>${n(v)}</b></td><td class="r small">${pc(v, S.deals)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="small muted">Each deal is joined to every GHL contact with the same e-mail (trimmed, case-insensitive). Values come only from <code>Copy of GHL_Contacts</code>; pending GHL proposals are shown separately and are never counted as actual.</p></div></details>
+      <details class="wv-j"><summary><b>2 · Coverage of the ${n(S.deals)} deals</b> <span class="small muted">— Pipedrive's own fields, the previous Explorer basis, GHL actual and pending</span></summary><div class="wv-jb"><div class="ws-sech"><span></span><div id="wsPbase"></div></div>
         <div class="tbl-wrap"><table class="tbl ws-pdc"><thead><tr><th>Parameter</th><th class="r">Pipedrive's own fields</th><th class="r">Previous Explorer basis</th><th class="r">GHL join · actual</th><th class="r">+ deterministic GHL proposals</th><th class="r">+ GHL manual decisions</th><th>GHL actual <span class="ws-lg w"></span> · deterministic <span class="ws-lg p"></span> · manual <span class="ws-lg q"></span> · <span class="ws-lg x"></span> previous</th></tr></thead><tbody id="wsPcov"></tbody></table></div>
-        <p class="small muted ws-note" id="wsPnote"></p></section>
-      <section class="ws-sec"><div class="ws-sech"><h2>2 · The join</h2><span class="small muted">e-mail left join, GHL → Pipedrive; checked before any value is assigned</span></div>
-        <div class="ws-chips">
+        <p class="small muted ws-note" id="wsPnote"></p></div></details>
+      <details class="wv-j"><summary><b>3 · The join, checked before any value is assigned</b> <span class="small muted">— matches, several contacts, conflicts, contacts created after the deal</span></summary><div class="wv-jb"><div class="ws-chips">
           <span><b>${n(S.matched)}</b> deals match a GHL contact</span><span><b>${n(S.unmatched)}</b> unmatched (no GHL contact with the e-mail)</span>
           <span><b>${n(S.multi_contact)}</b> with several GHL contacts</span><span><b>${n(S.conflict_deals)}</b> conflicting GHL attribution</span>
           <span><b>${n(S.dup_email_deals)}</b> deals share an e-mail with another deal (each receives the same values)</span>
           <span><b>${n(S.later_deals)}</b> GHL contact created after the deal</span>
-          <span>GHL agrees with the previous basis on <b>${n(ag.agree || 0)} : ${n(ag.differs || 0)}</b> campaigns</span></div></section>
-      <section class="ws-sec"><div class="ws-sech"><h2>3 · New clusters around the remaining gaps</h2><span class="small muted">regenerated on the cleaned GHL data · replaces P001–P130 for the handover</span></div>
-        <div class="tbl-wrap"><table class="tbl ws-g"><thead><tr><th>Cluster</th><th>Status</th><th>Description</th><th class="r">Deals</th><th class="r">Won</th><th></th></tr></thead><tbody>
-        ${P.clusters.map(c => `<tr><td class="ws-cid">${c.id}</td><td><span class="ws-cat c-${c.cat}">${PCAT[c.cat]}</span></td><td class="small">${esc(c.label)}</td><td class="r"><b>${n(c.deals)}</b></td><td class="r">${n(c.won)}</td><td class="ws-mcell">${bars([[c.deals, 'w']], S.deals)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="small muted ws-note"><b>${n(S.investigate)}</b> deals still need investigation (I clusters). P clusters close when the GHL decisions are taken. U clusters have no paid Meta evidence: not missing attribution.</p></section>
-      <section class="ws-sec"><div class="ws-sech"><h2>4 · The previous combinations P001–P130</h2></div>
-        <div class="ws-chips">${['no longer needed', 'partly resolved', 'unchanged'].map(k => `<span><b>${S.old_status[k] || 0}</b> ${k}</span>`).join('')}</div>
+          <span>GHL agrees with the previous basis on <b>${n(ag.agree || 0)} : ${n(ag.differs || 0)}</b> campaigns</span></div></div></details>
+      <details class="wv-j"><summary><b>4 · The previous combinations P001–P130</b> <span class="small muted">— kept for traceability: what the join did to each</span></summary><div class="wv-jb"><div class="ws-chips">${['no longer needed', 'partly resolved', 'unchanged'].map(k => `<span><b>${S.old_status[k] || 0}</b> ${k}</span>`).join('')}</div>
         <details class="ws-plan"><summary><b>Each previous combination → its deals' new clusters</b> <span class="small muted">— traceability</span></summary><div class="tbl-wrap"><table class="tbl ws-g ws-sm"><thead><tr><th>Previous</th><th class="r">Deals</th><th class="r">Complete from GHL</th><th class="r">Gain a level</th><th>Status</th><th>New clusters of its deals</th></tr></thead><tbody>
         ${P.old.map(o => `<tr><td class="ws-cid">${o.id}</td><td class="r">${n(o.deals)}</td><td class="r">${n(o.complete)}</td><td class="r">${n(o.gained)}</td><td><span class="ws-cat ${o.status === 'no longer needed' ? 'c-D' : o.status === 'partly resolved' ? 'c-R' : 'c-N'}">${o.status}</span></td><td class="small">${Object.entries(o.new).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}</td></tr>`).join('')}</tbody></table></div></details>
-        <details class="ws-plan" id="wsTut"><summary><b>Previous combination tutorial (P001–P130)</b> <span class="small muted">— kept for traceability, built on the 8 Dec snapshots</span></summary><section id="tutorial"><div id="tutorial-root"><p class="muted">Opens on demand…</p></div></section></details></section>
-      <p class="small muted ws-note">Analysis only: nothing is written to Pipedrive. The handover writes GHL's cleaned values after GHL is complete and Carson approves. Per-deal audit (private): <code>Pipedrive_GHL_Join_Analysis_${P.date}.xlsx</code>.</p>`;
+        <details class="ws-plan" id="wsTut"><summary><b>Previous combination tutorial (P001–P130)</b> <span class="small muted">— kept for traceability, built on the 8 Dec snapshots</span></summary><section id="tutorial"><div id="tutorial-root"><p class="muted">Opens on demand…</p></div></section></details></div></details></section>
+      <p class="small muted ws-note">Analysis only: nothing is written to Pipedrive. The handover writes GHL's cleaned values after GHL is complete and approved. Per-deal audit (private): <code>Pipedrive_GHL_Join_Analysis_${P.date}.xlsx</code>.</p>`;
+    AX.WSV && window.ADS_WSV && AX.WSV.pdBoard(document.getElementById('wvPd'));
     AX.seg($('#wsPbase', el), [['all', 'All ' + n(S.deals) + ' deals'], ['meta', 'Deals with Meta evidence · ' + n(S.meta_ev)]], ps.base, v => { ps.base = v; drawPcov(); });
     drawPcov();
     $('#wsTut', el).addEventListener('toggle', e => {
@@ -347,8 +305,8 @@
 
   function renderAll() {
     renderTop();
-    if (drawn.ghl) drawGhl();
     if (drawn.meta) drawMeta();
+    ['ghl', 'pipedrive'].forEach(k => { if (drawn[k]) { drawn[k] = false; if (k === tab) show(k); } });
   }
 
   AX.theme && document.getElementById('themeBtn').addEventListener('click', AX.theme.toggle);
