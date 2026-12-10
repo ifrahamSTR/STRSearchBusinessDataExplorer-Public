@@ -1,0 +1,13 @@
+cluster,category,deals,won,description
+C01,C,2478,77,"Complete from GHL (Campaign, Ad Set and Ad)"
+P01,P,492,18,"Completes with the deterministic GHL proposals (Task 1, not written)"
+P02,P,345,18,"Waits on a GHL decision without a single candidate (pick, later visit, contradiction)"
+P03,P,71,5,Waits on a GHL approval (one Meta object fits)
+G01,G,1,0,GHL to Campaign — no deeper evidence in GHL
+G02,G,1,1,GHL to Ad Set — no deeper evidence in GHL
+I01,I,36,0,No GHL contact with the deal's e-mail — previous Explorer value only
+I02,I,30,0,GHL to Campaign; deeper level only in the previous Explorer basis
+I03,I,19,3,Previous Explorer value only — GHL contact has no Meta ID
+U01,U,565,18,No GHL contact with the deal's e-mail and no Meta evidence
+U02,U,353,24,GHL contact without a Meta ID or open decision (no paid Meta evidence)
+U03,U,37,22,"GHL contact created after the deal, no Meta ID"
