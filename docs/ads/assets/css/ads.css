@@ -595,6 +595,17 @@ td.ws-p, span.ws-p { color: var(--kicker); font-weight: 650; }
 .ws-pd { margin-bottom: .8rem; }
 .ws-page #tutorial { padding: 0; }
 
+td.ws-man, span.ws-man, div.ws-man { color: #c2410c; font-weight: 600; }
+.ws-sim { display: inline-block; font-size: .68rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--kicker); border: 1px dashed currentColor; border-radius: 999px; padding: 0 .45rem; vertical-align: middle; white-space: nowrap; }
+.ws-st.sim { color: var(--kicker); }
+.ws-cat { font-size: .74rem; font-weight: 700; padding: .1rem .5rem; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.ws-cat.c-R { color: var(--kicker); } .ws-cat.c-M { color: #c2410c; } .ws-cat.c-D { color: var(--accent); } .ws-cat.c-N { color: var(--ink-muted); }
+.ws-plan { border: 1px solid var(--border); border-radius: 10px; padding: .55rem .8rem; margin: 0 0 .8rem; background: var(--surface); }
+.ws-plan > summary { cursor: pointer; font-size: .9rem; }
+.ws-plan .tbl-wrap { margin-top: .5rem; }
+.ws-steps td, .ws-prev td { font-size: .82rem; vertical-align: top; }
+.ws-steps .ws-tot td { border-top: 1.5px solid var(--border); }
+details.ws-recs > summary { cursor: pointer; margin: .2rem 0 .3rem; }
 @media (max-width: 1180px) {
   .lab { grid-template-columns: 1fr; }
   .lab-side { position: static; max-height: none; }
