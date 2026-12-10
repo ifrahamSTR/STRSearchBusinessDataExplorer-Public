@@ -20,21 +20,18 @@
   <a class="visually-hidden" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="container">
-      <a class="brand" href="#overview" aria-label="Ads Data Explorer: back to top"><img src="assets/img/strsearch-logo.webp" alt="STR Search" width="104" height="30"></a>
+      <a class="brand" href="#results" aria-label="Ads Data Explorer: back to top"><img src="assets/img/strsearch-logo.webp" alt="STR Search" width="104" height="30"></a>
       <nav class="site-switch" aria-label="Explorer">
         <a href="../" title="Business Data Explorer: Pipedrive + Jira">Business</a>
         <a href="./" aria-current="page" title="Ads Data Explorer: Meta attribution">Ads</a>
       </nav>
       <nav class="site-nav" aria-label="Sections">
-        <a href="#overview">Overview</a>
+        <a href="#results">Results</a>
+        <a href="#recovery">Recovery</a>
+        <a href="#gaps">Gaps</a>
+        <a href="#audit">Records</a>
         <a href="#tutorial">Tutorial</a>
-        <a href="#systems">Systems</a>
-        <a href="#journey">Journey</a>
-        <a href="#connections">Connections</a>
-        <a href="#simulator">Simulator</a>
-        <a href="#findings">Findings</a>
-        <a href="#roadmap">Roadmap</a>
-        <a href="#method">Method</a>
+        <a href="#technical">Technical</a>
       </nav>
       <span class="asof" id="asof"></span>
       <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark mode" title="Toggle light / dark">
@@ -44,20 +41,26 @@
   </header>
 
   <main id="main">
-    <section class="hero" id="overview"><div class="container" id="overview-root"><p class="muted">Loading…</p></div></section>
+    <section class="hero" id="results"><div class="container" id="results-root"><p class="muted">Loading…</p></div></section>
+    <section class="alt" id="recovery"><div class="container" id="recovery-root"></div></section>
+    <section id="gaps"><div class="container" id="gaps-root"></div></section>
+    <section class="alt" id="audit"><div class="container" id="audit-root" style="max-width:1400px"></div></section>
+    <section class="tech-divider" id="technical"><div class="container" id="technical-root"></div></section>
     <section id="tutorial"><div class="container" id="tutorial-root" style="max-width:1400px"></div></section>
-    <section class="alt" id="systems"><div class="container" id="systems-root"></div></section>
-    <section id="journey"><div class="container" id="journey-root"></div></section>
-    <section class="alt" id="connections"><div class="container" id="connections-root"></div></section>
-    <section id="simulator"><div class="container" id="simulator-root" style="max-width:1400px"></div></section>
-    <section class="alt" id="findings"><div class="container" id="findings-root"></div></section>
-    <section id="roadmap"><div class="container" id="roadmap-root"></div></section>
-    <section class="alt" id="method"><div class="container" id="method-root"></div></section>
+    <section class="alt" id="overview"><div class="container" id="overview-root"></div></section>
+    <section id="systems"><div class="container" id="systems-root"></div></section>
+    <section class="alt" id="journey"><div class="container" id="journey-root"></div></section>
+    <section id="connections"><div class="container" id="connections-root"></div></section>
+    <section class="alt" id="simulator"><div class="container" id="simulator-root" style="max-width:1400px"></div></section>
+    <section id="findings"><div class="container" id="findings-root"></div></section>
+    <section class="alt" id="roadmap"><div class="container" id="roadmap-root"></div></section>
+    <section id="method"><div class="container" id="method-root"></div></section>
   </main>
   <footer class="site-footer"><div class="container" id="footer-root"></div></footer>
 
   <script src="assets/vendor/echarts-5.5.0.min.js"></script>
   <script src="data/ads-data.js"></script>
+  <script src="data/results-data.js"></script>
   <script src="assets/js/core.js"></script>
   <script src="assets/js/model.js"></script>
   <script src="assets/js/inspector.js"></script>
@@ -68,6 +71,7 @@
   <script src="assets/js/sec-simulator.js"></script>
   <script src="assets/js/sec-findings.js"></script>
   <script src="assets/js/sec-tutorial.js"></script>
+  <script src="assets/js/sec-results.js"></script>
   <script src="assets/js/app.js"></script>
 </body>
 </html>

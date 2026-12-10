@@ -56,8 +56,8 @@
     const el = AX.root('overview');
     const pk = D.meta.checks_passed;
     el.innerHTML = `
-      <p class="kicker">Ads Data Explorer · Meta attribution investigation · December 2026 snapshot</p>
-      <h1>Which Meta ads produced our booked deals, and how much of that can we actually prove?</h1>
+      <p class="kicker">Investigation overview · how the attribution trail was reconstructed</p>
+      <h2>Which Meta ads produced our booked deals, and how much of that can we actually prove?</h2>
       <p class="lede">An interactive account of the attribution backfill investigation: how Pipedrive deals, GHL contacts and Meta's campaign objects connect, where the trail breaks, and what each reconstruction scenario would recover. Read-only analysis; nothing has been written to Pipedrive.</p>
       <div class="chips">
         <span class="chip">Meta lookups <b>6 Dec 2026</b> · CRM extracts <b>7 Dec 2026</b></span>

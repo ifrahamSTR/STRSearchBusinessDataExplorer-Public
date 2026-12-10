@@ -5,7 +5,8 @@
   const s = D.meta.snapshot;
   const asof = document.getElementById('asof');
   if (asof) asof.textContent = 'Snapshot ' + s.crm_extracts.slice(8, 10).replace(/^0/, '') + ' Dec 2026';
-  const order = [['overview', 'renderOverview'], ['tutorial', 'renderTutorial'], ['systems', 'renderSystems'], ['journey', 'renderJourney'], ['connections', 'renderConnections'],
+  const order = [['results', 'renderResults'], ['recovery', 'renderRecovery'], ['gaps', 'renderGaps'], ['audit', 'renderAudit'], ['technical', 'renderTechnical'],
+    ['tutorial', 'renderTutorial'], ['overview', 'renderOverview'], ['systems', 'renderSystems'], ['journey', 'renderJourney'], ['connections', 'renderConnections'],
     ['simulator', 'renderSimulator'], ['findings', 'renderFindings'], ['roadmap', 'renderRoadmap'], ['method', 'renderMethod'], ['footer', 'renderFooter']];
   AX.errors = [];
   order.forEach(([id, fn]) => {
