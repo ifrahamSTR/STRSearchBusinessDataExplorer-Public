@@ -19,6 +19,52 @@
       <i style="width:${w(l.orig)};background:${c.orig}"></i><i style="width:${w(l.prev)};background:${c.prev}"></i><i style="width:${w(l.lp)};background:${c.lp}"></i></div>`;
   }
 
+  /* ------------------------------------------------------------ GHL contact click IDs (fbclid): all contacts vs the deal-linked subset */
+  function fbclidCard(T) {
+    const F = R.contacts.fbclid;
+    if (!F) return '';
+    const a = F.all, L = F.linked, c = col(T);
+    const k = (label, v, sub, color, big) => `<div class="kpi${big ? ' kpi-big' : ''}" style="--k:${color}"><div class="kl">${label}</div><div class="kv">${v}</div>${sub ? `<div class="kp">${sub}</div>` : ''}</div>`;
+    const kp = [
+      k('Total GHL contacts', n(a.n), 'every contact in GHL_Contacts', T.deemph2),
+      k('Originally valid fbclid', n(a.orig_valid), pc(a.orig_valid, a.n) + ' of contacts', T.deemph),
+      k('Missing before recovery', n(a.missing_before), `${n(a.orig_missing)} blank + ${n(a.orig_invalid)} placeholder`, T.deemph2),
+      k('Recovered from own URL', '+' + n(a.recovered), `written to the copy · ${n(a.recovered_pending)} pending`, T.kicker),
+      k('Final valid fbclid', n(a.final_valid), 'in Copy of GHL_Contacts', T.accent),
+      k('Remaining missing', n(a.remaining), `${n(a['no click ID in URLs'])} with no click ID in any URL`, T.deemph2),
+      k('Initial coverage', pc(a.orig_valid, a.n), 'raw GHL_Contacts', T.deemph),
+      k('Final coverage', pc(a.final_valid, a.n), 'Copy of GHL_Contacts', T.accent, 1),
+      k('Improvement', pp(100 * a.final_valid / a.n, 100 * a.orig_valid / a.n), 'percentage points', T.accent, 1),
+      k('Conflicts held for review', n(a['conflict held']), `+ ${n(a.existing_vs_url_conflict)} existing kept, URL names another click`, T.deemph2),
+    ].join('');
+    const bar = f => `<div class="rs-bar" role="img" aria-label="${pc(f.final_valid, f.n)} with a valid click ID"><i style="width:${(100 * f.orig_valid / f.n).toFixed(2)}%;background:${c.orig}"></i><i style="width:${(100 * f.recovered / f.n).toFixed(2)}%;background:${c.lp}"></i></div>`;
+    const row = (label, f, cls) => `<tr${cls ? ` class="${cls}"` : ''}><th scope="row">${label}</th>${[a, L].map(f).join('')}</tr>`;
+    const td = v => `<td class="r">${v}</td>`;
+    const rows = [
+      row('Contacts', f => td(n(f.n))),
+      row('Originally valid fbclid', f => td(n(f.orig_valid))),
+      row('Missing or invalid before', f => td(n(f.missing_before))),
+      row('Recovered · written to the copy and read back', f => `<td class="r rs-lp">+${n(f.recovered_written)}</td>`),
+      row('Recovered · proposed, not yet written', f => td(n(f.recovered_pending))),
+      row('Final valid fbclid', f => td(`<b>${n(f.final_valid)}</b>`), 'rs-total'),
+      row('Remaining missing', f => td(n(f.remaining))),
+      row('Initial → final coverage', f => td(`${pc(f.orig_valid, f.n)} → <b>${pc(f.final_valid, f.n)}</b>`)),
+      row('Improvement', f => td(pp(100 * f.final_valid / f.n, 100 * f.orig_valid / f.n))),
+      row('Conflicts held (two click IDs in the URLs)', f => td(n(f['conflict held']))),
+      row('Existing value kept, URL names another click', f => td(n(f.existing_vs_url_conflict))),
+      row('', f => `<td style="min-width:150px">${bar(f)}</td>`),
+    ].join('');
+    return `
+      <div class="card rs-cmp rs-fb">
+        <div class="card-head"><div><p class="panel-num">Meta click ID · fbclid · all GHL contacts</p><h3>Click IDs recovered from each contact's own landing page</h3>
+          <p class="sub">Population = all ${n(a.n)} GHL contacts, not only the ${n(L.n)} linked to Pipedrive deals; the subset is shown beside it. Originally valid = the raw <code>GHL_Contacts</code> tab, which stays untouched. A click ID is recovered only when the contact's own URL carries exactly one valid <code>fbclid</code>; existing values are never replaced and nothing is inferred from campaign, ad set or ad IDs.</p></div>
+          <div class="legend rs-legend"><span><i style="background:${c.orig}"></i>Originally valid</span><span><i style="background:${c.lp}"></i>Recovered · written</span></div></div>
+        <div class="kpis rs-kpis">${kp}</div>
+        <div class="tbl-wrap"><table class="tbl rs-tbl rs-fbt"><thead><tr><th>fbclid</th><th class="r">All GHL contacts</th><th class="r">Linked to Pipedrive deals</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="small muted" style="margin:.7rem 0 0"><span class="pill rs-new">written · verified</span> ${n(a.recovered_written)} click IDs were written to <code>Copy of GHL_Contacts</code> (column S, plain text) on ${esc(F.written)} and read back cell by cell; no other cell changed. <span class="pill">proposed</span> ${n(a.recovered_pending)} click IDs await review. ${n(a.existing_vs_url_conflict)} contacts already had a valid click ID while their landing page names a different click: the existing value is kept and listed for review. ${n(a.recovered_shared)} recovered click IDs are shared with another contact (the raw data shows the same pattern) and are flagged in the private audit file. The campaign, ad set and ad recoveries above remain proposals, except the P001 contacts.</p>
+      </div>`;
+  }
+
   /* ------------------------------------------------------------ 1 + 2: KPIs and the before / after table */
   function results() {
     const el = AX.root('results'), T = AX.theme.tokens(), u = U(), N = u.n, c = u.levels.campaign, uu = UNIT[unit];
@@ -58,7 +104,8 @@
         <p class="small muted" style="margin:.7rem 0 0">${unit === 'deals'
           ? `Status: previously recovered = proposals of the revised recovery (High + Medium); the ${n(R.deals.p001)} deals of combination P001 were validated by hand and their contacts written to the GHL test copy. Landing page = new proposals, pending review. Nothing has been written to Pipedrive. Complete attribution = campaign, ad set and ad all valid and consistent.`
           : `Previously recovered = the deal recovery carried to the contact when the evidence came from that contact (or it was created within 24 h of the deal); ${n(R.contacts.p001_written)} of them (P001) are written and verified in the GHL test copy. Landing page = IDs in the contact's own landing-page URL, proposed. ${n(R.contacts.flags['workflow IDs replaced (campaign)'] || 0)} workflow IDs would be replaced by a Meta campaign ID.`}</p>
-      </div>`;
+      </div>
+      ${unit === 'contacts' ? fbclidCard(T) : ''}`;
     AX.seg(AX.$('#rsUnit'), [['deals', `Deals · ${n(R.deals.n)}`], ['contacts', `GHL contacts · ${n(R.contacts.n)}`]], unit, v => { unit = v; results(); gaps(); });
   }
 

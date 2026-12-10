@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attribution Workspace · STRSearch Ads</title>
+  <meta name="description" content="Working page for Meta attribution recovery: Meta reference, GHL recovery clusters with exact Google Sheets filters, and the Pipedrive combinations.">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="assets/img/strsearch-logo.webp">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="assets/css/ads.css">
+  <link rel="stylesheet" href="assets/css/tutorial.css">
+  <script>
+    try { var t = localStorage.getItem('sx-theme'); if (t) document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+  </script>
+</head>
+<body class="ws-page">
+  <a class="visually-hidden" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container">
+      <a class="brand" href="./" aria-label="Ads Data Explorer"><img src="assets/img/strsearch-logo.webp" alt="STR Search" width="104" height="30"></a>
+      <nav class="site-switch" aria-label="Explorer">
+        <a href="../" title="Business Data Explorer: Pipedrive + Jira">Business</a>
+        <a href="./" title="Ads Data Explorer: Meta attribution research">Ads</a>
+        <a href="workspace.html" aria-current="page" title="Attribution Workspace: clusters to validate and fill">Workspace</a>
+      </nav>
+      <span class="asof" id="asof"></span>
+      <button class="icon-btn" id="themeBtn" type="button" aria-label="Toggle dark mode" title="Toggle light / dark">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 12.2A7 7 0 017.8 3.5a7 7 0 108.7 8.7z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="ws-top"><div class="container ws-wide" id="ws-top"><p class="muted">Loading…</p></div></section>
+    <section class="ws-tabs-sec"><div class="container ws-wide" id="ws-tabs"></div></section>
+  </main>
+
+  <script src="data/ads-data.js"></script>
+  <script src="data/workspace-data.js"></script>
+  <script src="assets/js/core.js"></script>
+  <script src="assets/js/workspace.js"></script>
+</body>
+</html>
