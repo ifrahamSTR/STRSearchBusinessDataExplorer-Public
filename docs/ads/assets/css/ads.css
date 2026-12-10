@@ -629,3 +629,18 @@ details.ws-recs > summary { cursor: pointer; margin: .2rem 0 .3rem; }
 .lvl i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 .rs-rec td:nth-child(-n+2) { white-space: nowrap; }
 #auQ { min-width: 250px; }
+
+/* Workspace after the 11 Dec execution: coverage bars, decision table */
+.ws-done { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--accent); border: 1px solid currentColor; border-radius: 999px; padding: 0 .45rem; margin-right: .3rem; vertical-align: 1px; }
+.ws-covm { white-space: nowrap; min-width: 250px; }
+.ws-bar { display: inline-block; width: 90px; height: 7px; border-radius: 4px; background: var(--border); vertical-align: middle; overflow: hidden; margin-right: .35rem; }
+.ws-bar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.ws-dechead { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem 1rem; margin: .2rem 0 .6rem; }
+.ws-dechead h2 { font-size: 1.15rem; margin: 0; }
+.ws-dec td { vertical-align: top; font-size: .86rem; }
+.ws-dec td:nth-child(5) { max-width: 300px; }
+.ws-dec .ws-py { margin-top: .25rem; white-space: nowrap; }
+.ws-cand { white-space: nowrap; line-height: 1.5; }
+.ws-cands { columns: 2; column-gap: 1.5rem; margin: .2rem 0 .5rem; }
+#wsMore { margin: .5rem 0 1rem; }
+.ws-fam td { background: var(--surface-2, transparent); padding-top: .6rem; }
