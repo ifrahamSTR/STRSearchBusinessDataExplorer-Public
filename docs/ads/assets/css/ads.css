@@ -788,3 +788,6 @@ div.wv-lanebtn { cursor: default; }
 .wv-node { fill: var(--ink-muted); } .wv-node.s-valid { fill: var(--l-valid); } .wv-node.s-decide, .wv-node.s-decide2 { fill: var(--l-decide); } .wv-node.s-unres, .wv-node.s-unres2 { fill: var(--l-unres); }
 .wv-tx { font-size: 12px; fill: var(--ink-2); font-family: inherit; }
 @media (max-width: 1100px) { .wv-lanes { grid-template-columns: 1fr 1fr; } .wv-card > summary { grid-template-columns: 1.6rem 4rem minmax(0, 1fr) 6rem; } .wv-cs, .wv-act, .wv-mine { grid-column: 3 / -1; } }
+
+/* the '(filled up)' tabs overlay (workspace-fill.js) */
+.wv-fillnote { border-left: 3px solid var(--l-done); background: color-mix(in srgb, var(--l-done) 9%, transparent); padding: .45rem .75rem; margin: .2rem 0 .8rem; font-size: .875rem; border-radius: 0 6px 6px 0; }

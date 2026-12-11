@@ -45,18 +45,24 @@
   /* ------------------------------------------------------------ header: where the work stands (all tabs) */
   const fmtDay = s => (s || '').slice(8, 10).replace(/^0/, '') + ' Dec';
   const bars = (parts, total) => `<span class="ws-sbar" aria-hidden="true">${parts.map(([v, c]) => v > 0 ? `<i class="${c}" style="width:${(100 * v / total).toFixed(2)}%"></i>` : '').join('')}</span>`;
+  const F = window.ADS_WSF;
   function renderTop() {
     const E = W.executed, RS = W.reassess.summary, P = W.pd.summary, nDec = W.reassess.decisions.length;
     const asof = document.getElementById('asof');
-    if (asof) asof.textContent = 'Sheet read ' + fmtDay(W.read) + ' 2026 · reassessed ' + fmtDay(W.reassess.date);
-    const steps = [
+    if (asof) asof.textContent = 'Sheet read ' + fmtDay(W.read) + ' 2026 · reassessed ' + fmtDay(W.reassess.date) + (F ? ' · filled-up tabs built ' + F.built.slice(0, 10) : '');
+    const steps = F ? [
+      ['done', '10 Dec', 'fbclid extracted', `${n(W.completeness.fbclid.prior)} contacts`],
+      ['done', '11 Dec', 'Deterministic IDs written', `${n(E.cells)} cells · ${n(E.contacts)} contacts, read back`],
+      ['done', '12 Dec', 'P001 reassessed · validated recoveries filled up', `${n(F.tabs.ghl.cells)} cells · ${n(F.tabs.ghl.contacts)} contacts in GHL_Contacts (filled up)`],
+      ['done', '12 Dec', 'Pipedrive filled up', `${n(F.tabs.pd.deals)} deals (complete or GHL as far as it goes) in Pipedrive_Deals (filled up)`],
+      ['now', 'next', 'Your decisions · Pipedrive investigation', `${F.decisions.n} decisions · ${n(F.decisions.contacts)} contacts`]] : [
       ['done', '10 Dec', 'fbclid extracted', `${n(W.completeness.fbclid.prior)} contacts`],
       ['done', '11 Dec', 'Deterministic IDs written', `${n(E.cells)} cells · ${n(E.contacts)} contacts, read back`],
       ['done', '12 Dec', 'Decisions reassessed with Meta', `${RS.decisions_before} → ${nDec} decisions`],
       ['now', 'next', 'Your approvals', `${n(RS.fill_contacts)} deterministic contacts · ${nDec} decisions`],
       ['todo', 'after GHL', 'Pipedrive handover', `${n(P.matched)} of ${n(P.deals)} deals join by e-mail · Carson approves`]];
     top.innerHTML = `<div class="ws-head"><div><p class="kicker">Meta → GHL → Pipedrive</p><h1>Attribution Workspace</h1>
-        <p class="ws-sub">GHL is cleaned first, with Meta as the reference; Pipedrive then receives GHL's cleaned values through an e-mail join. Only <code>Copy of GHL_Contacts</code> has been written, every cell read back. The raw <code>GHL_Contacts</code> tab, Meta and Pipedrive are untouched.</p></div>
+        <p class="ws-sub">${F ? `GHL is cleaned first, with Meta as the reference; Pipedrive then receives GHL's values through an e-mail join. The recovered values are in new <code>(filled up)</code> tabs inside the three workbooks: green cells, with provenance columns. Every original sheet is unchanged, and two Colab notebooks reproduce the tabs from the original sheets. No production system was updated.` : `GHL is cleaned first, with Meta as the reference; Pipedrive then receives GHL's cleaned values through an e-mail join. Only <code>Copy of GHL_Contacts</code> has been written, every cell read back. The raw <code>GHL_Contacts</code> tab, Meta and Pipedrive are untouched.`}</p></div>
         <div class="ws-key" id="wsKey"></div></div>
       <ol class="ws-flow" aria-label="Workflow progress">${steps.map(([st, d, t, x], i) => `<li class="is-${st}"><span class="ws-fn">${st === 'done' ? '✓' : i + 1}</span><div><b>${t}</b><span class="small muted">${d} · ${x}</span></div></li>`).join('')}</ol>`;
     renderKey();
@@ -117,7 +123,7 @@
       stand: `<details class="ws-plan"><summary><b>Where all ${n(W.n)} contacts stand</b> <span class="small muted">— Meta-advertising evidence classes and the status clusters</span></summary><div id="wsStand"></div></details>`,
       meth: `<div id="wsMeth"></div>`,
       prog: `<details class="ws-plan"><summary><b>Coverage table</b> <span class="small muted">— original · written · proposals, on all contacts or the Meta-evidence base</span></summary><div class="ws-sech"><span></span><div id="wsBase"></div></div>
-        <div class="tbl-wrap"><table class="tbl ws-prog4"><thead><tr><th>Parameter</th><th class="r">Original</th><th class="r">Now (written)</th><th>Original <span class="ws-lg o"></span> · written since <span class="ws-lg w"></span> · deterministic proposal <span class="ws-lg p"></span></th><th class="r">Coverage</th><th class="r">In a decision</th></tr></thead><tbody id="wsProg"></tbody></table></div>
+        <div class="tbl-wrap"><table class="tbl ws-prog4"><thead><tr><th>Parameter</th><th class="r">Original</th><th class="r">${F ? 'Filled up' : 'Now (written)'}</th><th>Original <span class="ws-lg o"></span> · ${F ? 'filled up since' : 'written since'} <span class="ws-lg w"></span>${F ? '' : ' · deterministic proposal <span class="ws-lg p"></span>'}</th><th class="r">Coverage</th><th class="r">In a decision</th></tr></thead><tbody id="wsProg"></tbody></table></div>
         <p class="small muted ws-note" id="wsBaseNote"></p></details>`,
       load: `<div id="wsLoad"></div><div id="wsDet"></div>
         <details class="ws-plan"><summary><b>The 76 decisions of 11 Dec → what happened to each</b> <span class="small muted">— traceability (Q001–Q076)</span></summary><div id="wsOld"></div></details>`,
@@ -130,6 +136,19 @@
     drawProg(); drawMeth(); drawLoad(); drawStand(); drawOld(); drawRules();
   }
   function drawProg() {
+    if (F) {
+      const meta = gs.base === 'meta', tot = meta ? F.coverage.campaign.meta : F.coverage.campaign.all;
+      document.getElementById('wsProg').innerHTML = ['fbclid', 'campaign', 'adset', 'ad'].map(k => {
+        const c = F.coverage[k], o = meta ? c.original_meta : c.original_all, now = meta ? c.filled_meta : c.filled_all;
+        return `<tr><th scope="row">${LVL[k]}</th><td class="r muted">${n(o)}</td><td class="r"><b>${n(now)}</b> <span class="ws-w small">+${n(now - o)}</span></td>
+          <td class="ws-pcell">${bars([[o, 'o'], [now - o, 'w']], tot)}</td><td class="r"><b>${pc(now, tot)}</b></td>
+          <td class="r">${k === 'fbclid' ? '<span class="muted">–</span>' : `<span class="ws-man">${n(c.pending)}</span>`}</td></tr>`;
+      }).join('');
+      document.getElementById('wsBaseNote').innerHTML = meta
+        ? `<b>Meta-ad evidence</b> = ${n(F.coverage.campaign.meta)} contacts: a valid Meta ID after the fill, an open decision, or a paid Meta source tag. This is the fair denominator for attribution coverage.`
+        : `All ${n(F.coverage.campaign.all)} GHL contacts; most have no Meta evidence (organic or another channel), so their blank IDs are not missing attribution. Original = the raw <code>GHL_Contacts</code> tab; filled up = <code>GHL_Contacts (filled up)</code>. "In a decision" = contacts with that level open in a decision below.`;
+      return;
+    }
     const C = W.completeness, meta = gs.base === 'meta', pend = W.reassess.summary.pending_by_level;
     const tot = meta ? C.campaign.meta_n : W.n;
     document.getElementById('wsProg').innerHTML = ['fbclid', 'campaign', 'adset', 'ad'].map(k => {
@@ -144,7 +163,13 @@
       ? `<b>Meta-ad evidence</b> = ${n(C.campaign.meta_n)} contacts: a Meta ID in the copy (${n(ev.id.contacts)}), a Meta ID or Meta object name in their own fields with a decision pending (${n(ev.pending.contacts)}), or a paid Meta source tag only (${n(ev.tag.contacts)}). This is the fair denominator for attribution coverage.`
       : `All ${n(W.n)} GHL contacts. <b>${n(ev.none.contacts)} have no Meta evidence</b> (organic or another channel) and ${n(ev.fbclid.contacts)} only a Facebook / Instagram click ID (may be organic): their blank IDs are not missing attribution. Original = the raw <code>GHL_Contacts</code> tab; now = <code>Copy of GHL_Contacts</code>; proposals are not written. "In a decision" = contacts with that level open in a decision below.`;
   }
+  const STEP_LABEL = { '4 fbclid': ['fbclid from the contact\'s own landing page / referrer', 'Ch 4'], '5 landing page IDs': ['Campaign / Ad Set / Ad IDs written in the landing page or UTM values', 'Ch 5'],
+    '6 Meta parents': ['Parent IDs from the Meta hierarchy', 'Ch 6'], '6 corrections': ['Invalid IDs corrected (GHL workflow IDs)', 'Ch 6'],
+    '8 P001 (reassessed)': ['P001 values kept by the reassessment', 'Ch 8'], '8 ad names unique in a verified ad set': ['Ad names unique inside a verified ad set', 'Ch 8'],
+    '9 validated recovery': ['Validated recoveries (one Meta chain, back-tested evidence)', 'Ch 9'], '9 ad name in either role': ['Ad IDs from ad names read in either role', 'Ch 9'] };
   function drawMeth() {
+    if (F) W.methods = F.steps.map(s => ({ label: (STEP_LABEL[s.step] || [s.step])[0], date: (STEP_LABEL[s.step] || [, ''])[1], cells: s.cells, contacts: s.contacts }));
+    if (F) W.recovered_contacts = F.tabs.ghl.contacts;
     const M = W.methods, max = Math.max(...M.map(m => Object.values(m.cells).reduce((a, x) => a + x, 0)));
     const cellsOf = m => Object.values(m.cells).reduce((a, x) => a + x, 0);
     const tc = M.reduce((s, m) => s + cellsOf(m), 0);
@@ -158,8 +183,11 @@
     const st = [['10 Dec plan', WL.groups_10dec, `${WL.clusters_10dec} clusters · ${n(WL.groups_10dec)} fill groups`],
       ['11 Dec, after execution', RS.decisions_before, `${RS.decisions_before} decisions · ${n(RS.contacts_before)} contacts`],
       ['12 Dec, after the Meta reassessment', nd, `${nd} decisions · ${n(RS.contacts_after)} contacts <span class="muted">+ one OK for ${n(RS.fill_contacts)} deterministic contacts</span>`]];
+    if (F) st.push(['After the P001 reassessment (filled up)', F.decisions.n, `${F.decisions.n} decisions · ${n(F.decisions.contacts)} contacts <span class="muted">· the ${n(RS.fill_contacts)} validated contacts are filled up</span>`]);
     document.getElementById('wsLoad').innerHTML = `<div class="ws-load">${st.map(([t, v, x]) => `<div class="ws-lrow"><span class="small">${t}</span>${bars([[v, 'm']], WL.groups_10dec)}<span class="small">${x}</span></div>`).join('')}</div>`;
     const bt = R.backtest.filter(b => b.trusted && W.reassess.det_evidence[b.sig]);
+    if (F) { document.getElementById('wsDet').innerHTML = `<div class="ws-detbox"><div><span class="ws-cat c-D">Validated recoveries · filled up</span>
+      <b>${n(F.validated.contacts)} contacts</b> resolve to exactly one Meta object with back-tested evidence (${n(RS.fill_levels.adset || 0)} Ad Set IDs, ${n(RS.fill_levels.campaign || 0)} Campaign IDs): they are filled in green in <code>GHL_Contacts (filled up)</code>. Further, <b>${n(F.either.filled)}</b> Ad IDs come from ad names read in either role (H07), and the P001 reassessment keeps values for ${n((F.steps.find(x => x.step.startsWith('8 P001')) || {}).contacts || 0)} of 1,047 P001 contacts, in full or in part (H06). What still needs you is below: ${F.decisions.n} decisions.</div></div>`; return; }
     document.getElementById('wsDet').innerHTML = `<div class="ws-detbox"><div><span class="ws-cat c-R">Deterministic · not written</span>
       <b>${n(RS.fill_contacts)} contacts</b> resolve to exactly one Meta object: ${n(RS.fill_levels.adset || 0)} Ad Set IDs and ${n(RS.fill_levels.campaign || 0)} Campaign IDs.
       ${RS.fill_levels.adset ? `Every ad set is one without a Meta name, pinned by the contact's verified campaign + its ad name + the ad set name that ≥ 2 other contacts showed next to that ad set ID (their IDs from the raw tab or their own URL).` : ''}
@@ -259,17 +287,18 @@
   function renderPipedrive() {
     const el = document.getElementById('wsPanel-pipedrive'), P = W.pd, S = P.summary;
     const ag = S.agree.campaign;
-    const Cn = P.clusters.filter(c => c.cat === 'C').reduce((s, c) => s + c.deals, 0);
-    const fun = [['Deals of interest', S.deals], ['A GHL contact has the e-mail', S.matched], ['With Meta-advertising evidence', S.meta_ev], ['Complete from GHL today', Cn]];
+    const Cn = (F ? F.pd.clusters : P.clusters).filter(c => c.cat === 'C').reduce((s, c) => s + c.deals, 0);
+    const fun = F ? [['Deals of interest', F.pd.deals], ['A GHL contact has the e-mail', F.pd.matched], ['Filled up (complete, or GHL as far as it goes)', F.tabs.pd.deals], ['Complete from GHL', Cn]]
+      : [['Deals of interest', S.deals], ['A GHL contact has the e-mail', S.matched], ['With Meta-advertising evidence', S.meta_ev], ['Complete from GHL today', Cn]];
     el.innerHTML = `<div id="wvPd"></div>
       <section class="ws-sec wv-journey"><div class="ws-sech"><h2>How the GHL join reaches the deals</h2><span class="small muted">coverage, the join, the previous combinations · open any step</span></div>
       <details class="wv-j" open><summary><b>1 · The join funnel</b> <span class="small muted">— from ${n(S.deals)} deals to the ones GHL completes today</span></summary><div class="wv-jb">
         <div class="tbl-wrap"><table class="tbl wv-jt"><tbody>${fun.map(([l, v]) => `<tr><td>${l}</td><td class="wv-jbar"><span class="wv-bar"><i class="s-done" style="width:${(100 * v / S.deals).toFixed(2)}%" data-tip="${l}: ${n(v)}"></i></span></td><td class="r"><b>${n(v)}</b></td><td class="r small">${pc(v, S.deals)}</td></tr>`).join('')}</tbody></table></div>
-        <p class="small muted">Each deal is joined to every GHL contact with the same e-mail (trimmed, case-insensitive). Values come only from <code>Copy of GHL_Contacts</code>; pending GHL proposals are shown separately and are never counted as actual.</p></div></details>
+        <p class="small muted">${F ? `Each deal is joined to every GHL contact with the same e-mail (trimmed, case-insensitive). Values come only from <code>GHL_Contacts (filled up)</code>. A contact created more than a day after the deal does not attribute it (${n(F.pd.later)} deals have only such contacts).` : `Each deal is joined to every GHL contact with the same e-mail (trimmed, case-insensitive). Values come only from <code>Copy of GHL_Contacts</code>; pending GHL proposals are shown separately and are never counted as actual.`}</p></div></details>
       <details class="wv-j"><summary><b>2 · Coverage of the ${n(S.deals)} deals</b> <span class="small muted">— Pipedrive's own fields, the previous Explorer basis, GHL actual and pending</span></summary><div class="wv-jb"><div class="ws-sech"><span></span><div id="wsPbase"></div></div>
-        <div class="tbl-wrap"><table class="tbl ws-pdc"><thead><tr><th>Parameter</th><th class="r">Pipedrive's own fields</th><th class="r">Previous Explorer basis</th><th class="r">GHL join · actual</th><th class="r">+ deterministic GHL proposals</th><th class="r">+ GHL manual decisions</th><th>GHL actual <span class="ws-lg w"></span> · deterministic <span class="ws-lg p"></span> · manual <span class="ws-lg q"></span> · <span class="ws-lg x"></span> previous</th></tr></thead><tbody id="wsPcov"></tbody></table></div>
+        <div class="tbl-wrap"><table class="tbl ws-pdc"><thead><tr><th>Parameter</th><th class="r">Pipedrive's own fields</th><th class="r">Previous Explorer basis</th><th class="r">${F ? 'Pipedrive (filled up)' : 'GHL join · actual'}</th><th class="r">+ deterministic GHL proposals</th><th class="r">+ GHL manual decisions</th><th>GHL actual <span class="ws-lg w"></span> · deterministic <span class="ws-lg p"></span> · manual <span class="ws-lg q"></span> · <span class="ws-lg x"></span> previous</th></tr></thead><tbody id="wsPcov"></tbody></table></div>
         <p class="small muted ws-note" id="wsPnote"></p></div></details>
-      <details class="wv-j"><summary><b>3 · The join, checked before any value is assigned</b> <span class="small muted">— matches, several contacts, conflicts, contacts created after the deal</span></summary><div class="wv-jb"><div class="ws-chips">
+      <details class="wv-j"><summary><b>3 · The join, checked before any value is assigned</b>${F ? ' <span class="small muted">(12 Dec analysis)</span>' : ''} <span class="small muted">— matches, several contacts, conflicts, contacts created after the deal</span></summary><div class="wv-jb"><div class="ws-chips">
           <span><b>${n(S.matched)}</b> deals match a GHL contact</span><span><b>${n(S.unmatched)}</b> unmatched (no GHL contact with the e-mail)</span>
           <span><b>${n(S.multi_contact)}</b> with several GHL contacts</span><span><b>${n(S.conflict_deals)}</b> conflicting GHL attribution</span>
           <span><b>${n(S.dup_email_deals)}</b> deals share an e-mail with another deal (each receives the same values)</span>
@@ -279,7 +308,7 @@
         <details class="ws-plan"><summary><b>Each previous combination → its deals' new clusters</b> <span class="small muted">— traceability</span></summary><div class="tbl-wrap"><table class="tbl ws-g ws-sm"><thead><tr><th>Previous</th><th class="r">Deals</th><th class="r">Complete from GHL</th><th class="r">Gain a level</th><th>Status</th><th>New clusters of its deals</th></tr></thead><tbody>
         ${P.old.map(o => `<tr><td class="ws-cid">${o.id}</td><td class="r">${n(o.deals)}</td><td class="r">${n(o.complete)}</td><td class="r">${n(o.gained)}</td><td><span class="ws-cat ${o.status === 'no longer needed' ? 'c-D' : o.status === 'partly resolved' ? 'c-R' : 'c-N'}">${o.status}</span></td><td class="small">${Object.entries(o.new).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}</td></tr>`).join('')}</tbody></table></div></details>
         <details class="ws-plan" id="wsTut"><summary><b>Previous combination tutorial (P001–P130)</b> <span class="small muted">— kept for traceability, built on the 8 Dec snapshots</span></summary><section id="tutorial"><div id="tutorial-root"><p class="muted">Opens on demand…</p></div></section></details></div></details></section>
-      <p class="small muted ws-note">Analysis only: nothing is written to Pipedrive. The handover writes GHL's cleaned values after GHL is complete and approved. Per-deal audit (private): <code>Pipedrive_GHL_Join_Analysis_${P.date}.xlsx</code>.</p>`;
+      <p class="small muted ws-note">${F ? `Nothing is written to Pipedrive itself (no API updates). The values are in the <code>Pipedrive_Deals (filled up)</code> tab of <code>DIM - Pipedrive_API.xlsx</code> (BD Click_ID, BF Ad_ID, BG AdSet_ID, BH Campaign_ID, green); the notebook <i>Pipedrive Fill Ups</i> reproduces it.` : `Analysis only: nothing is written to Pipedrive. The handover writes GHL's cleaned values after GHL is complete and approved. Per-deal audit (private): <code>Pipedrive_GHL_Join_Analysis_${P.date}.xlsx</code>.`}</p>`;
     AX.WSV && window.ADS_WSV && AX.WSV.pdBoard(document.getElementById('wvPd'));
     AX.seg($('#wsPbase', el), [['all', 'All ' + n(S.deals) + ' deals'], ['meta', 'Deals with Meta evidence · ' + n(S.meta_ev)]], ps.base, v => { ps.base = v; drawPcov(); });
     drawPcov();
@@ -293,6 +322,16 @@
   }
   const PCAT = { C: 'Complete from GHL', P: 'Waits on GHL decisions', G: 'GHL as far as it goes', I: 'Investigate', U: 'No paid Meta evidence' };
   function drawPcov() {
+    if (F) {
+      const tot = F.pd.deals;
+      document.getElementById('wsPcov').innerHTML = ['fbclid', 'campaign', 'adset', 'ad'].map(k => {
+        const c = F.pd.coverage[k];
+        return `<tr><th scope="row">${LVL[k]}</th><td class="r muted">${n(c.before)}</td><td class="r"><span class="muted">–</span></td><td class="r"><b>${n(c.after)}</b> <span class="small muted">${pc(c.after, tot)}</span></td><td class="r">–</td><td class="r">–</td>
+          <td class="ws-pcell"><span class="ws-pw">${bars([[c.after, 'w']], tot)}</span></td></tr>`;
+      }).join('');
+      document.getElementById('wsPnote').innerHTML = `<b>Filled up</b> = <code>Pipedrive_Deals (filled up)</code>: values GHL settles for complete (C) and GHL-as-far-as-it-goes (G) deals. Pipedrive's own Click / Campaign / Ad Set / Ad ID fields are blank in every deal. The remaining deals wait on a GHL decision (P), need a look (I), or have no Meta evidence in GHL (U). Denominator: the ${n(tot)} deals of interest.`;
+      return;
+    }
     const S = W.pd.summary, meta = ps.base === 'meta', tot = meta ? S.meta_ev : S.deals;
     document.getElementById('wsPcov').innerHTML = ['fbclid', 'campaign', 'adset', 'ad'].map(k => {
       const c = S.coverage[k], g = k === 'fbclid' && meta ? S.fbclid_meta : c.ghl, d = c.ghl_det - c.ghl, m = c.ghl_all - c.ghl_det;

@@ -4,17 +4,32 @@
    idCell / idText (aliases in the public build, real IDs in the private build or after loading the private key). */
 (function () {
   'use strict';
-  const AX = window.AX, V = window.ADS_WSV;
+  const AX = window.AX, V = window.ADS_WSV, F = window.ADS_WSF;
   const esc = AX.esc, n = AX.n, $$ = AX.$$;
   let C = null;                        // page context from workspace.js: { idCell, idText, nameOf, hasIds, copyBtn, W, D }
 
-  const LANES = [
+  const LANES_ALL = [
     ['decide', 'Needs your decision', '!', 'One decision covers every contact listed. Open a cluster, validate it with the steps, record your choice.'],
     ['valid', 'Validated · not yet written', '◐', 'Exactly one Meta object fits every contact, and the evidence is shown step by step. Your OK writes them to Copy of GHL_Contacts.'],
     ['unres', 'Unresolved / conflicting', '✕', 'The contact\'s own fields contradict each other or name a later visit. Blank is the safe default.'],
-    ['done', 'Completed', '✓', 'Written and read back. Kept with their evidence so they can be re-checked or challenged.'],
+    ['done', 'Completed', '✓', F ? 'Filled in green in the “(filled up)” tabs of the workbooks (original sheets unchanged), or written earlier and read back. Kept with their evidence so they can be re-checked or challenged.' : 'Written and read back. Kept with their evidence so they can be re-checked or challenged.'],
     ['none', 'Nothing to recover', '–', 'No Meta evidence in the row. A blank ID here is not missing attribution.']];
-  const LANE = Object.fromEntries(LANES.map(l => [l[0], l]));
+  const LANES = F ? LANES_ALL.filter(l => l[0] !== 'valid') : LANES_ALL;   // with the filled-up tabs, validated = completed
+  const LANE = Object.fromEntries(LANES_ALL.map(l => [l[0], l]));
+
+  /* ------------------------------------------------------------ the '(filled up)' tabs (workspace-fill.js): completed recoveries vs pending decisions */
+  if (F && V) {
+    const G = V.ghl, add = (k, v) => { V.lanes[k] = { contacts: (V.lanes[k] ? V.lanes[k].contacts : 0) + v }; };
+    G.validated.forEach(c => { c.lane = 'done'; c.filled = true; });
+    add('done', V.lanes.valid ? V.lanes.valid.contacts : 0); delete V.lanes.valid;
+    Object.entries(F.lane_move.from).forEach(([k, v]) => add(k, -v));
+    Object.entries(F.lane_move.to).forEach(([k, v]) => add(k, v));
+    G.decisions.forEach(c => { const d = F.dec_delta[c.id]; if (d) { c.contacts += d.rows.length; c.rows_c = (c.rows_c || []).concat(d.rows_c); c.added = d; } });
+    F.dec_new.forEach(d => G.decisions.push(Object.assign({}, d, { name: 'P001 values contradicted by the contact’s own names', text: { action: 'Accept the P001 value contact by contact, or keep blank' }, cands: d.cands.map(r => ({ ref: r })), fillHtml: () => n23Html(d) })));
+    const h6 = G.done.find(c => c.id === 'H06'); if (h6) h6.p001re = F.p001;
+    G.done.push({ id: 'H07', lane: 'done', kind: 'done', date: 'filled up', label: 'Ad IDs from ad names inside the newly verified ad sets', contacts: F.either.filled,
+      cells: { Ad: F.either.filled, 'Ad set': F.either.adsets }, rows_c: F.either.rows_c, fillHtml: () => h07Html() });
+  }
   const LVL = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', '*': 'Per contact' };
   const IDCOL = { campaign: 'T', adset: 'U', ad: 'V' };
   const BOOK = { ghl: 'GHL book', meta: 'Meta Object Lookups', pd: 'Pipedrive book' };
@@ -199,11 +214,14 @@
     return `<div class="wv-decide" data-id="${c.id}"><div><span class="wv-lane l-${c.lane}">${LANE[c.lane][2]} ${esc(LANE[c.lane][1])}</span> <b>Your action:</b> ${esc(c.text && c.text.action || ACT[c.kind])}</div>
       <div class="wv-opts" role="group" aria-label="Your choice for ${c.id}">${opts.map(([v, l]) => `<button type="button" class="btn sm${cur && cur.v === v ? ' is-on' : ''}" data-choice="${esc(v)}" aria-pressed="${!!(cur && cur.v === v)}">${esc(l)}</button>`).join('')}
         ${cur ? `<button type="button" class="btn sm ghost" data-choice="">Undo</button>` : ''}</div>
-      <p class="small muted">Recorded in this browser only — nothing is written. When you are done, use “Copy my choices” above and send them; the notebook writes approved values to Copy of GHL_Contacts and reads them back.</p></div>`;
+      <p class="small muted">Recorded in this browser only — nothing is written. When you are done, use “Copy my choices” above and send them; ${F ? 'approved values go into the notebook’s decision table, and its rerun writes them to GHL_Contacts (filled up), checking that the original sheets stay unchanged.' : 'the notebook writes approved values to Copy of GHL_Contacts and reads them back.'}</p></div>`;
   }
   function step(t, body) { return body ? `<li><h4>${t}</h4>${body}</li>` : ''; }
   function tutorial(c) {
-    const T = c.text || {};
+    if (c.fillHtml) return decisionBox(c) + c.fillHtml();
+    const T = c.filled ? Object.assign({}, c.text || {}, { action: 'Filled in green in GHL_Contacts (filled up), with the rule in its provenance columns; the original GHL_Contacts tab is unchanged.' }) : (c.text || {});
+    const note = c.filled ? `<p class="wv-fillnote">✓ <b>Filled up.</b> These values are in <code>GHL_Contacts (filled up)</code> (green), with the rule in the provenance columns X–AB. The evidence below is the evidence they were validated on.</p>`
+      : c.added ? `<p class="wv-fillnote">+${n(c.added.rows.length)} contacts since the P001 reassessment (${Object.entries(c.added.from).map(([k, v]) => `${esc(k.toLowerCase())}: ${v}`).join(', ')}): their P001 values are no longer filled. Sheet rows ${esc(rangesTxt(c.added.rows_c))}. The filters below were evaluated before they joined.</p>` : '';
     const P = c.passes || [];
     const isIndep = p => p.book === 'ghl' && p.dist && !p.rec;
     const ghlPasses = P.filter(p => p.book === 'ghl' && !isIndep(p));
@@ -221,7 +239,7 @@
     if (c.p001) extra = p001Html(c);
     if (c.groups) extra = c.groups.map(g => `<details class="wv-sub"><summary><b>${esc(g.reason)}</b> <span class="muted">· ${n(g.contacts)} contacts</span></summary>${samplesHtml(g.samples)}<p class="small muted">Rows: ${esc(rangesTxt(g.rows_c).slice(0, 200))} ${C.copyBtn(rowsOf(g.rows_c).join(', '), 'Copy rows')}</p></details>`).join('');
     if (c.evidence) extra += `<p class="small">${extra ? 'Meta evidence of these contacts: ' : ''}${c.evidence.map(([k, v]) => `${esc(k)} <b>${n(v)}</b>`).join(' · ')}</p>`;
-    return `${decisionBox(c)}<ol class="wv-steps">
+    return `${decisionBox(c)}${note}<ol class="wv-steps">
       ${step('How the pattern was identified', pat)}
       ${step('Reproduce it in Google Sheets', repro)}
       ${step('What these rows hold now (columns M–W)', fieldsHtml(c.fields))}
@@ -238,9 +256,43 @@
     return `<div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Object named in the contacts' own fields</th><th>Created</th><th class="r">Contacts</th><th>Contacts created</th></tr></thead><tbody>
       ${c.later_objs.map(o => `<tr><td>${refHtml(o.ref)}</td><td class="nowrap">${esc(o.created)}</td><td class="r">${n(o.contacts)}</td><td class="small nowrap">${esc(o.first)} → ${esc(o.last)}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  function p001ReHtml(R) {
+    const tot = R.classes.reduce((s, x) => s + x[1], 0);
+    const col = { 'Independently confirmed': 's-done', 'Partially confirmed': 's-validh', 'Manually validated (Pipedrive)': 's-valid', 'Partially confirmed, no Pipedrive support': 's-decide', Contradictory: 's-unres', Unresolved: 's-none' };
+    return `<div class="wv-p001"><p><b>Reassessment against the new GHL and Meta evidence.</b> Each P001 value was resolved again by the Meta-chain resolver. P001 values themselves were never used as evidence: the anchors are original or own-URL IDs only, and names are read in either role. Each level is <i>confirmed</i> (GHL + Meta single out the P001 object), <i>consistent</i> (it fits, but so do others) or <i>contradicted</i>. Pipedrive (deal ≤ 24 h after the contact) is used only where GHL and Meta cannot decide.</p>
+      ${bar(R.classes.map(([k, v]) => [v, col[k], `${k}: ${v}`]), tot, 'wide')}
+      <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Class</th><th class="r">Contacts</th><th class="r">Cells filled</th><th class="r">Pipedrive support</th><th>Filled</th></tr></thead><tbody>
+      ${R.classes.map(([k, v, cl, ps]) => `<tr><td><span class="wv-lg ${col[k]}"></span> ${esc(k)}</td><td class="r"><b>${n(v)}</b></td><td class="r">${n(cl)}</td><td class="r">${n(ps)}</td><td class="small">${esc({ 'Independently confirmed': 'all levels', 'Partially confirmed': 'all levels', 'Manually validated (Pipedrive)': 'all levels (your manual check + the deal)', 'Partially confirmed, no Pipedrive support': 'confirmed levels only', Contradictory: 'only confirmed levels above the contradiction', Unresolved: 'nothing' }[k] || '')}</td></tr>`).join('')}</tbody></table></div>
+      <details class="wv-sub"><summary><b>Campaign · ad set · ad, per contact</b> <span class="muted">· ${R.patterns.length} patterns</span></summary><div class="tbl-wrap"><table class="tbl wv-sm"><tbody>${R.patterns.map(([l, k, v]) => `<tr><td class="small">${esc(l)}</td><td class="small">${esc(k)}</td><td class="r">${n(v)}</td></tr>`).join('')}</tbody></table></div></details>
+      <details class="wv-sub" open><summary><b>The ${R.rows.length} contacts not filled in full</b> <span class="muted">· contradictory, unresolved, partial without Pipedrive</span></summary><div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Row</th><th>Class</th><th>Created</th><th>utm_campaign (O)</th><th>utm_term (Q)</th><th>utm_content (P)</th><th>Levels</th><th>Filled</th><th>Why</th><th>Now</th></tr></thead><tbody>
+      ${R.rows.map(x => `<tr><td><b>${x.row}</b></td><td class="small">${esc(x.cls)}</td><td class="small nowrap">${esc(x.created)}</td><td class="small">${esc(x.camp)}</td><td class="small">${esc(x.term)}</td><td class="small">${esc(x.content)}</td><td class="small">${esc(x.levels)}</td><td class="small">${esc(x.filled)}</td><td class="small">${esc(x.why)}</td><td class="ws-cid">${esc(x.now)}</td></tr>`).join('')}</tbody></table></div>
+      <p class="small muted">Sheet rows of <code>GHL_Contacts</code>. “Now” = the decision that holds the contact, or <i>complete</i> when another back-tested rule completed it.</p></details></div>`;
+  }
+  function h07Html() {
+    const E = F.either;
+    return `<ol class="wv-steps">
+      ${step('How the pattern was identified', `<p>The validated recoveries filled the <b>ad set</b> of 1,047 contacts that still had no Ad ID. Inside a verified ad set (or, without one, a verified campaign), the ad name the contact carries can single out its ad. For every such contact the resolver reads <code>utm_term</code> (Q) and <code>utm_content</code> (P) in either role, plus the names in the landing-page URL, and keeps the ads whose Meta name, or ID-backed alias, matches. Contacts held as contradictory or later visits are skipped.</p>
+        <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Where the contact carried the ad name</th><th>Where the verified ad set came from</th><th class="r">Ad IDs filled</th></tr></thead><tbody>${E.where.map(w => `<tr><td class="small">${esc(w[0])}</td><td class="small">${esc(w[1])}</td><td class="r"><b>${n(w[2])}</b></td></tr>`).join('')}</tbody></table></div>
+        <p class="small muted">None of the filled Ad IDs needed the reversed reading: the name sat in <code>utm_content</code>, its standard place, or in the URL. What made them recoverable is the ad set verified just before. On contacts whose Ad ID is known, the ad name sits in <code>utm_term</code> only rarely, so reading both fields is a safeguard, not the source of the gain.</p>`)}
+      ${step('Back-test on contacts whose Ad ID is known', `<div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Situation</th><th>Ad evidence</th><th class="r">Predictions</th><th class="r">Wrong</th><th>Trusted</th></tr></thead><tbody>${E.backtest.map(b => `<tr><td class="small">${esc(b[0])}</td><td class="small">${esc(b[1])}</td><td class="r">${n(b[2])}</td><td class="r">${b[3]}</td><td>${b[4] === 'yes' ? '<span class="ws-ok">yes</span>' : '<span class="muted">no</span>'}</td></tr>`).join('')}</tbody></table></div><p class="small muted">Leave-one-out: each known Ad ID is hidden and predicted from the names; a signature is trusted with ≥ 100 predictions and 0 wrong.</p>`)}
+      ${step('Outcome', `<div class="tbl-wrap"><table class="tbl wv-sm"><tbody>${E.outcomes.map(o => `<tr><td class="small">${esc(o[0])}</td><td class="small">${esc(o[1])}</td><td class="r"><b>${n(o[2])}</b></td></tr>`).join('')}</tbody></table></div>
+        <p><b>${n(E.filled)}</b> Ad IDs filled (+${n(E.adsets)} ad sets as their Meta parents). <b>${n(E.ambiguous)}</b> stay blank because several ads of the campaign / ad set share the name; their <code>open_decision</code> cell says “ambiguous Ad ID”. The earlier rough count of ≈ 1,143 potentially recoverable Ad IDs is now exact: ${n(E.filled + E.ambiguous)} candidates, ${n(E.filled)} validated.</p>`)}
+      ${step('Representative records', `<div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Row</th><th>utm_campaign (O)</th><th>utm_term (Q)</th><th>utm_content (P)</th><th>Name found in</th><th>Ad filled</th><th>Its ad set</th><th>Evidence</th></tr></thead><tbody>${E.samples.map(x => `<tr><td><b>${x.row}</b></td><td class="small">${esc(x.camp)}</td><td class="small">${esc(x.term)}</td><td class="small">${esc(x.content)}</td><td class="small">${esc(x.where || '')}</td><td class="small">${refHtml(x.ad)}</td><td class="small">${refShort(x.adset)}</td><td class="small">${esc(x.sit)}: ${esc(x.ev)}</td></tr>`).join('')}</tbody></table></div>
+        <p class="small muted">All ${n(rowsOf(E.rows_c).length)} sheet rows ${C.copyBtn(rowsOf(E.rows_c).join(', '), 'Copy row numbers')}</p>`)}
+      ${step('What was written', `<p>Column V (and U where it was blank) of <code>GHL_Contacts (filled up)</code>, in green; provenance “9 ad name in either role · situation: evidence”. By evidence: ${E.by_ev.map(([k, v]) => `${esc(k)} <b>${n(v)}</b>`).join(' · ')}.</p>`)}
+    </ol>`;
+  }
+  function n23Html(d) {
+    return `<ol class="wv-steps">
+      ${step('Why these contacts are here', `<p>The P001 reassessment confirms these contacts’ campaign, but their own names contradict the P001 ad set and ad: <code>utm_term</code> and <code>utm_content</code> both carry the ad name, and the P001 ad set’s Meta name does not match. The campaign is filled; the ad set and ad stay blank unless you accept the P001 value.</p>`)}
+      ${step('The contacts', `<div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Row</th><th>Created</th><th>utm_campaign (O)</th><th>utm_term (Q)</th><th>utm_content (P)</th><th>Levels</th><th>Why</th></tr></thead><tbody>${d.samples.map(x => `<tr><td><b>${x.row}</b></td><td class="small nowrap">${esc(x.created)}</td><td class="small">${esc(x.camp)}</td><td class="small">${esc(x.term)}</td><td class="small">${esc(x.content)}</td><td class="small">${esc(x.levels)}</td><td class="small">${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>`)}
+      ${step('The P001 candidate', `<p>${d.cands.map(refHtml).join('<br>')}</p>`)}
+      ${step('Your choice', '<p>Keep blank (the safe default), or accept the P001 ad contact by contact after checking the deal.</p>')}
+    </ol>`;
+  }
   function p001Html(c) {
     const p = c.p001, tot = p.unique + p.several + p.excluded + p.other;
-    return `<div class="wv-p001">${bar([[p.unique, 's-done', 'Only chain that fits: ' + p.unique], [p.several, 's-valid', 'Fits, other chains fit too: ' + p.several], [p.excluded + p.other, 's-unres', 'Contradicted: ' + (p.excluded + p.other)]], tot, 'wide')}
+    return (c.p001re ? p001ReHtml(c.p001re) + '<p class="small muted">Earlier re-check (12 Dec, standard reading):</p>' : '') + `<div class="wv-p001">${bar([[p.unique, 's-done', 'Only chain that fits: ' + p.unique], [p.several, 's-valid', 'Fits, other chains fit too: ' + p.several], [p.excluded + p.other, 's-unres', 'Contradicted: ' + (p.excluded + p.other)]], tot, 'wide')}
       <p class="small"><span class="wv-lg s-done"></span> only chain that fits <b>${n(p.unique)}</b> · <span class="wv-lg s-valid"></span> consistent, other chains fit too <b>${n(p.several)}</b> · <span class="wv-lg s-unres"></span> contradicted <b>${n(p.excluded + p.other)}</b></p>
       <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>P001 campaign name (column O)</th><th class="r">P001 contacts</th><th class="r">Campaign IDs seen with this name by independent contacts</th></tr></thead><tbody>
       ${p.names.map(([k, v, s]) => `<tr><td>${esc(k)}</td><td class="r">${n(v)}</td><td class="r ${s > 1 ? 'wv-miss' : ''}">${s == null ? '–' : n(s)}</td></tr>`).join('')}</tbody></table></div>
@@ -254,7 +306,8 @@
     return [].concat(G.decisions, G.validated, G.done, G.none);
   }
   function title(c) {
-    if (c.lane === 'done' || c.lane === 'none') return c.label;
+    if (c.fillHtml && c.name) return c.name;
+    if (c.lane === 'done' || c.lane === 'none') return c.label || c.name;
     if (c.kind === 'later') return 'Later visits: Meta objects created after the contact';
     if (c.kind === 'contra') return 'Stale names and contradictory attribution';
     return c.name;
@@ -272,8 +325,8 @@
       <span class="wv-lane l-${c.lane}" title="${esc(LANE[c.lane][1])}">${LANE[c.lane][2]}</span><span class="wv-cid">${c.id}</span>
       <span class="wv-ttl">${esc(title(c))}${c.lv && c.lv !== '*' ? ` <span class="wv-lvl">${LVL[c.lv]}</span>` : ''}${c.date ? ` <span class="wv-lvl">${esc(c.date)}</span>` : ''}</span>
       <span class="wv-n"><b>${n(c.contacts)}</b> <span class="small muted">contacts</span></span>
-      <span class="wv-cs">${c.lane === 'done' ? `<span class="small muted">${esc(cells)}</span>` : candSum(c)}</span>
-      <span class="wv-act">${c.lane === 'done' || c.lane === 'none' ? '' : esc(ACT[c.kind])}</span>
+      <span class="wv-cs">${c.lane === 'done' && !c.filled ? `<span class="small muted">${esc(cells)}</span>` : candSum(c)}</span>
+      <span class="wv-act">${c.filled ? '<span class="small">filled up</span>' : c.lane === 'done' || c.lane === 'none' ? '' : esc(ACT[c.kind])}</span>
       <span class="wv-mine">${ch ? `<span class="wv-chosen">${esc(ch)}</span>` : ['decide', 'valid', 'unres'].includes(c.lane) ? '<span class="small muted">open</span>' : ''}</span>
     </summary><div class="wv-body"${open ? ' data-done="1"' : ''}>${open ? tutorial(c) : ''}</div></details>`;
   }
@@ -312,7 +365,7 @@
       const rec = openIds.filter(id => choices[id]);
       el.querySelector('#wvMy').innerHTML = `<span><b>Your choices:</b> ${rec.length} of ${openIds.length} open clusters recorded${rec.length ? ' — ' + Object.entries(rec.reduce((a, id) => { const t = choiceText(all.find(c => c.id === id)).split(' ')[0]; a[t] = (a[t] || 0) + 1; return a; }, {})).map(([k, v]) => `${esc(k)} ${v}`).join(' · ') : ''}</span>
         <button type="button" class="btn sm" id="wvCopy"${rec.length ? '' : ' disabled'}>Copy my choices (table)</button>
-        <button type="button" class="btn sm" id="wvAllR" title="Record Approve for every validated group">Approve all ${V.ghl.validated.length} validated groups</button>
+        ${F ? '' : `<button type="button" class="btn sm" id="wvAllR" title="Record Approve for every validated group">Approve all ${V.ghl.validated.length} validated groups</button>`}
         ${rec.length ? '<button type="button" class="btn sm ghost" id="wvClr">Clear</button>' : ''}<span class="small muted">stored in this browser only · nothing is written from this page</span>`;
       const cp = el.querySelector('#wvCopy');
       if (cp) cp.addEventListener('click', () => {
@@ -346,7 +399,7 @@
     listEl.addEventListener('toggle', e => {
       const d = e.target; if (!d.classList || !d.classList.contains('wv-card')) return;
       const id = d.dataset.id, c = find(id); if (!c) return;
-      if (d.open) { st.open.add(id); const b = d.querySelector('.wv-body'); if (!b.dataset.done) { b.innerHTML = c.deals != null ? pdTutorial(c) : tutorial(c); b.dataset.done = '1'; } }
+      if (d.open) { st.open.add(id); const b = d.querySelector('.wv-body'); if (!b.dataset.done) { b.innerHTML = c.deals != null ? (c.fill ? pdFillTutorial(c) : pdTutorial(c)) : tutorial(c); b.dataset.done = '1'; } }
       else st.open.delete(id);
     }, true);
     listEl.addEventListener('click', e => {
@@ -358,10 +411,11 @@
   }
   function historyHtml() {
     const H = V.ghl.hist10;
-    const LK = ['done', 'valid', 'decide', 'unres', 'none'];
+    const LK = F ? ['done', 'decide', 'unres', 'none'] : ['done', 'valid', 'decide', 'unres', 'none'];
+    const lanesOf = h => F ? Object.assign({}, h.lanes, { done: (h.lanes.done || 0) + (h.lanes.valid || 0), valid: 0 }) : h.lanes;
     return `<details class="wv-card wv-hist"><summary><span class="wv-lane l-done">↺</span><span class="wv-cid">10 Dec</span><span class="wv-ttl">The ${H.length} clusters of the 10 Dec plan → where their contacts are now</span><span class="wv-n"><b>${n(H.reduce((s, h) => s + h.contacts, 0))}</b> <span class="small muted">contacts</span></span><span></span><span></span><span></span></summary>
       <div class="wv-body"><div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>10 Dec</th><th>Plan</th><th>Conf.</th><th class="r">Contacts</th><th>Now: ${LK.map(k => `<span class="wv-lg s-${k}"></span> ${esc(LANE[k][1].split(' · ')[0].toLowerCase())}`).join(' ')}</th></tr></thead><tbody>
-      ${H.map(h => { const t = Object.values(h.lanes).reduce((s, x) => s + x, 0); return `<tr><td class="ws-cid">${h.id}</td><td class="small">${esc(h.label)}</td><td class="small">${esc(h.conf || '')}</td><td class="r">${n(h.contacts)}</td><td class="wv-hbar">${bar(LK.map(k => [h.lanes[k] || 0, 's-' + k, `${LANE[k][1]}: ${n(h.lanes[k] || 0)}`]), t || 1)}</td></tr>`; }).join('')}
+      ${H.map(h => { const hl = lanesOf(h), t = Object.values(hl).reduce((s, x) => s + x, 0); return `<tr><td class="ws-cid">${h.id}</td><td class="small">${esc(h.label)}</td><td class="small">${esc(h.conf || '')}</td><td class="r">${n(h.contacts)}</td><td class="wv-hbar">${bar(LK.map(k => [hl[k] || 0, 's-' + k, `${LANE[k][1]}: ${n(hl[k] || 0)}`]), t || 1)}</td></tr>`; }).join('')}
       </tbody></table></div><p class="small muted">The 10 Dec plan grouped contacts into ${H.length} clusters and 418 native-filter fill groups to be completed by hand. On 11 Dec most of them were written by code instead (H01–H04); the 76 decisions of 11 Dec and their 12 Dec outcome are in the journey below (“Consolidating the queue”).</p></div></details>`;
   }
 
@@ -369,14 +423,14 @@
   const PL = [['C', 'Complete from GHL', '✓', 'Campaign, ad set and ad come from GHL\'s cleaned values through the e-mail join.'],
     ['P', 'Waits on GHL decisions', '◐', 'Completes when the GHL cluster of its contact is approved or decided.'],
     ['G', 'GHL as far as it goes', '◑', 'GHL has the campaign (or ad set) but nothing deeper.'],
-    ['I', 'Investigate', '!', 'GHL contacts disagree, or only the previous Explorer basis had a value.'],
+    ['I', 'Investigate', '!', F ? 'GHL contacts disagree, a contact is held as contradictory, or only a contact created after the deal carries IDs.' : 'GHL contacts disagree, or only the previous Explorer basis had a value.'],
     ['U', 'No paid Meta evidence', '–', 'No GHL contact with a Meta ID, or no contact at all.']];
-  const PLM = { C: 'done', P: 'valid', G: 'done', I: 'unres', U: 'none' };
+  const PLM = { C: 'done', P: F ? 'decide' : 'valid', G: 'done', I: 'unres', U: 'none' };
   const pst = { q: '' };
   function renderPdBoard(el) {
-    const P = V.pd, tot = P.reduce((s, c) => s + c.deals, 0);
+    const P = F ? F.pd.clusters : V.pd, tot = P.reduce((s, c) => s + c.deals, 0);
     el.innerHTML = `<section class="wv-board">
-      <div class="ws-sech"><h2>Pipedrive clusters · after the GHL e-mail join</h2><span class="small muted">${n(tot)} deals of interest · each in one cluster · analysis only, nothing written to Pipedrive</span></div>
+      <div class="ws-sech"><h2>Pipedrive clusters · after the GHL e-mail join</h2><span class="small muted">${n(tot)} deals of interest · each in one cluster · ${F ? `C and G filled in <code>Pipedrive_Deals (filled up)</code> (${n(F.tabs.pd.deals)} deals); nothing written to Pipedrive itself` : 'analysis only, nothing written to Pipedrive'}</span></div>
       <div class="wv-lanes wv-lanes-pd">${PL.map(([k, l, ic]) => { const cs = P.filter(c => c.cat === k); return `<div class="wv-lanebtn l-${PLM[k]}"><span class="wv-lane l-${PLM[k]}">${ic}</span><span><b>${esc(l)}</b><span class="small muted">${n(cs.reduce((s, c) => s + c.deals, 0))} deals · ${cs.length} cluster${cs.length === 1 ? '' : 's'}</span></span></div>`; }).join('')}</div>
       ${bar(PL.map(([k, l]) => { const v = P.filter(c => c.cat === k).reduce((s, c) => s + c.deals, 0); return [v, 's-' + PLM[k], `${l}: ${n(v)} deals`]; }), tot, 'wide')}
       <details class="ws-plan"><summary><b>How to reproduce the join in Google Sheets</b> <span class="small muted">— one helper tab, then every cluster below is a filter</span></summary>${joinRecipe()}</details>
@@ -388,7 +442,26 @@
     return `<details class="wv-card l-${lane}" data-id="${c.id}"><summary><span class="wv-lane l-${lane}">${PL.find(p => p[0] === c.cat)[2]}</span><span class="wv-cid">${c.id}</span>
       <span class="wv-ttl">${esc(c.label)}</span><span class="wv-n"><b>${n(c.deals)}</b> <span class="small muted">deals</span></span><span class="wv-cs small muted">${n(c.won)} won</span><span class="wv-act small">${esc(PDACT[c.cat])}</span><span></span></summary><div class="wv-body"></div></details>`;
   }
-  const PDACT = { C: 'Ready for the handover', P: 'Decide the GHL clusters listed', G: 'Nothing deeper in GHL', I: 'Look at the deals', U: '—' };
+  const PDACT = F ? { C: 'Filled up', P: 'Decide the GHL decision named', G: 'Filled up as far as GHL goes', I: 'Look at the deals', U: '—' }
+    : { C: 'Ready for the handover', P: 'Decide the GHL clusters listed', G: 'Nothing deeper in GHL', I: 'Look at the deals', U: '—' };
+  const PDCOND_F = {
+    C: 'Exactly one valid Campaign, Ad Set and Ad among the GHL contacts with the deal’s e-mail that were created no later than one day after the deal (all of them agree).',
+    G: 'GHL gives the campaign (or ad set) and nothing deeper is pending: at most several ads fit the ad name.',
+    P: 'A level is missing and a GHL contact of the deal waits on the decision named in the cluster.',
+    I: 'GHL contacts disagree, a contact is held as contradictory, or only a contact created more than a day after the deal carries Meta IDs.',
+    U: 'No GHL contact with the e-mail, or no Meta ID and no open decision on its contacts.' };
+  function pdFillTutorial(c) {
+    const lv = ['fbclid', 'campaign', 'adset', 'ad'], L = { fbclid: 'fbclid', campaign: 'Campaign', adset: 'Ad set', ad: 'Ad' };
+    return `<ol class="wv-steps">
+      ${step('What defines the cluster', `<p>${esc(c.label)}. <b>${n(c.deals)}</b> deals, ${n(c.won)} won.</p><p class="small">${esc(PDCOND_F[c.cat])}</p>`)}
+      ${step('What the deals hold', `<div class="tbl-wrap"><table class="tbl wv-sm"><tbody>
+        <tr><th>GHL contacts with the deal's e-mail</th><td>${Object.entries(c.contacts).map(([k, v]) => `${k === '3' ? '3+' : k} <b>${n(v)}</b>`).join(' · ')}</td></tr>
+        <tr><th>Settled by GHL (attributing contacts agree)</th><td>${lv.map(l => `${L[l]} <b>${n(c.have[l])}</b> <span class="muted">${pct(c.have[l], c.deals)}</span>`).join(' · ')}</td></tr>
+        <tr><th>In Pipedrive_Deals (filled up)</th><td>${c.filled ? 'filled: BD Click_ID, BF Ad_ID, BG AdSet_ID, BH Campaign_ID, as settled' : '<span class="muted">not filled</span>'}</td></tr></tbody></table></div>`)}
+      ${step('Representative deals', `<div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Pipedrive row</th><th>Won</th><th>GHL rows</th><th>Settled by GHL</th></tr></thead><tbody>${c.samples.map(s => `<tr><td><b>${s.row}</b></td><td>${s.won ? '✓' : ''}</td><td class="small">${s.ghl.join(', ') || '–'}</td><td class="small">${esc(s.levels) || '–'}</td></tr>`).join('')}</tbody></table></div><p class="small muted">Sheet rows of <code>Pipedrive_Deals</code> and <code>GHL_Contacts</code>; the provenance columns of the filled-up tab carry the cluster and the GHL rows for every deal of interest.</p>`)}
+      ${step('What happens next', `<p>${esc({ C: 'Nothing to decide: the values are in the filled-up tab.', P: 'Decide the GHL decision named above; rerun both notebooks and the deals follow.', G: 'GHL has no deeper evidence; the deal keeps the campaign (or ad set).', I: 'Look at the deals: this is where the Pipedrive investigation starts.', U: 'No paid Meta evidence in GHL: a blank is not missing attribution.' }[c.cat])}</p>`)}
+    </ol>`;
+  }
   const PDCOND = {
     C: 'GHL_campaign, GHL_adset and GHL_ad all filled (Is not empty) — and, for deals with several contacts, all their contacts agree.',
     P: 'At least one level blank, and the deal\'s GHL row is in a GHL cluster that waits on you (see “GHL clusters of their contacts”).',
@@ -397,7 +470,7 @@
     U: 'GHL_contacts = 0 (no contact with the e-mail), or the contact has no Meta ID and no open GHL cluster.'
   };
   function joinRecipe() {
-    const imp = `=IMPORTRANGE("<GHL book link>","'Copy of GHL_Contacts'!E2:V")`;
+    const imp = F ? `=IMPORTRANGE("<GHL book link>","'GHL_Contacts (filled up)'!E2:V")` : `=IMPORTRANGE("<GHL book link>","'Copy of GHL_Contacts'!E2:V")`;
     const cnt = `=ARRAYFORMULA(IF(O2:O="",,COUNTIF(GHL_join!A:A,O2:O)))`;
     const lk = c => `=ARRAYFORMULA(IF(O2:O="",,IFERROR(XLOOKUP(LOWER(TRIM(O2:O)),LOWER(TRIM(GHL_join!A2:A)),GHL_join!${c}2:${c}),"")))`;
     return `<ol class="small wv-recipe">
