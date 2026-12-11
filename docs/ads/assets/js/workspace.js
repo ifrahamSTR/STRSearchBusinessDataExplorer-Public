@@ -154,6 +154,39 @@
         <tr><td class="muted">Filled up (Campaign ID)</td><td class="r muted">${n(cov.campaign.after)}</td><td class="r small muted">${pc(cov.campaign.after, D)}</td></tr></tbody></table></div></div>
       <p class="small muted">Initially, the Click / Campaign / Ad Set / Ad ID columns of <code>Pipedrive_Deals</code> are blank in every deal; fbclid and the IDs come only from the GHL contacts that share the deal's e-mail.</p></section>`;
   }
+  /* ------------------------------------------------------------ regrouping of 12 Dec (attribution_v3): one classification, separate dimensions */
+  function regroupHtml(kind) {
+    const R = F.regroup; if (!R) return '';
+    const A = R.approved, tone = c => ({ A: 'var(--l-done)', B: 'var(--l-valid)', C: 'var(--l-decide)', D: 'var(--l-none)' })[c[0]];
+    const meth = `<table class="tbl small"><thead><tr><th>Method</th><th>Evidence family (the weakest value of a record decides)</th><th>Confidence</th></tr></thead><tbody>${R.methods.map(([m, l, c]) => `<tr><th scope="row">${m}</th><td>${l}</td><td>${c}</td></tr>`).join('')}</tbody></table>`;
+    const how = (col, pcol) => `<details class="wv-j"><summary><b>Reproduce it in the Google Sheet</b> <span class="small muted">— the regrouping is written in the filled-up tab, from column <code>${col}</code></span></summary><div class="wv-jb small">
+      <p>Each record carries its group, completeness, confidence, method and campaign class in plain columns, so every count on this page is one formula away. Examples in a spare cell of the filled-up tab:</p>
+      <ul><li><code>=COUNTIF(${col}:${col},"${pcol ? 'A1' : 'K1'}*")</code> — ${pcol ? 'deals of group A1' : 'contacts of group K1'}</li>${pcol ? `<li><code>=COUNTIF(${pcol}:${pcol},"approved")</code> — deals in the default push scope (A1 + A2)</li><li><code>=FILTER(A:A,LEFT(${col}:${col},2)="A3")</code> — the deals held for the P001 confirmation</li>` : `<li><code>=COUNTIFS(${col}:${col},"K1*",AG:AG,"Launch OS")</code> — complete Launch OS contacts</li>`}</ul>
+      <p>The three notebooks compute these columns with the same code (<code>attribution_v3.py</code>), from the original tabs.</p></div></details>`;
+    if (kind === 'ghl') {
+      const rows = R.contacts.map(g => `<tr><th scope="row">${g.code}</th><td><b>${g.name}</b><div class="small muted">${g.def}</div></td><td class="r">${n(g['Launch OS'])}</td><td class="r">${n(g.Other)}</td><td class="r">${n(g.none)}</td><td class="r"><b>${n(g['Launch OS'] + g.Other + g.none)}</b></td></tr>`).join('');
+      return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped contacts (12 Dec)</h2><span class="small muted">one group per contact, built from the evidence behind each value; the earlier lanes and decisions below are the history that led here</span></div>
+        <div class="ws-two"><div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Group</th><th>Definition</th><th class="r">Launch OS</th><th class="r">Other campaign</th><th class="r">No campaign</th><th class="r">Contacts</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <div class="tbl-wrap">${meth}<p class="small muted">Contacts with any value, by weakest method: ${R.contact_methods.map(([m, k]) => `${m} ${n(k)}`).join(' · ')}. P001 is judged level by level: a level that GHL + Meta IDs confirm is M4, a level only the manual P001 check singles out is M5.</p></div></div>${how('AC')}</section>`;
+    }
+    const grows = R.groups.map(g => `<tr><th scope="row"><span class="ws-lg" style="background:${tone(g.code)}"></span> ${g.code}</th><td><b>${g.name}</b><div class="small muted">${g.def}</div></td><td>${g.push}</td><td class="r"><b>${n(g.deals)}</b></td><td class="r">${n(g.won)}</td><td class="small muted">${g.prev}</td></tr>`).join('');
+    const total = R.groups.reduce((a, g) => a + g.deals, 0);
+    const camp = R.by_camp.map(r => `<tr><td>${esc(r.name)}</td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r">${n(r.A3)}</td><td class="r"><b>${n(r.deals)}</b></td></tr>`).join('');
+    const meths = R.by_method.map(r => `<tr><td>${r.m} ${r.label} <span class="muted">(${r.conf})</span></td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r">${n(r.A3)}</td></tr>`).join('');
+    const bar = R.groups.filter(g => g.deals).map(g => `<span style="flex:${g.deals};background:${tone(g.code)}" title="${g.code} ${g.name}: ${n(g.deals)}">${g.deals > total / 25 ? g.code : ''}</span>`).join('');
+    return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped deals and the approved push (12 Dec)</h2><span class="small muted">Carson: “push the Launch OS campaigns where ALL four IDs are present” · nothing has been pushed</span></div>
+      ${kpiHtml([
+        { l: 'Meet the approval', v: n(A.deals), c: 'var(--l-done)', p: `Launch OS + Campaign, Ad Set, Ad and Click ID · ${n(4 * A.deals)} field values` },
+        { l: 'Default push scope (A1 + A2)', v: n(A.default), c: 'var(--l-done)', p: `${n(4 * A.default)} field values · every value has independent evidence` },
+        { l: 'Held: P001 only (A3)', v: n(A.a3), c: 'var(--l-decide)', p: 'a value rests only on the manual P001 check' },
+        { l: 'Kept for a later approval (B)', v: n(R.groups.filter(g => g.code[0] === 'B').reduce((a, g) => a + g.deals, 0)), c: 'var(--l-valid)', p: 'other campaigns or partial attribution' }], 'k4')}
+      <div class="ws-v3bar" role="img" aria-label="The ${n(total)} deals by group">${bar}</div>
+      <div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Group</th><th>Definition</th><th>Push status</th><th class="r">Deals</th><th class="r">Won</th><th>Previous grouping</th></tr></thead><tbody>${grows}<tr><th></th><td><b>All deals of interest</b></td><td></td><td class="r"><b>${n(total)}</b></td><td></td><td></td></tr></tbody></table></div>
+      <div class="ws-two"><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Launch OS campaign</th><th class="r">A1</th><th class="r">A2</th><th class="r">A3</th><th class="r">Deals</th></tr></thead><tbody>${camp}</tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Weakest method</th><th class="r">A1</th><th class="r">A2</th><th class="r">A3</th></tr></thead><tbody>${meths}</tbody></table>${meth}</div></div>
+      <details class="wv-j"><summary><b>All four fields, other campaigns (B1)</b> <span class="small muted">— not covered by this approval, kept for a later one</span></summary><div class="wv-jb"><table class="tbl small"><tbody>${R.b1.map(([nm, k]) => `<tr><td>${esc(nm)}</td><td class="r">${n(k)}</td></tr>`).join('')}</tbody></table></div></details>
+      ${how('DS', 'DT')}</section>`;
+  }
   const unm = { kind: 'all', status: 'all', q: '', shown: 50 };
   function unmHtml() {
     const U = F.unmatched;
@@ -202,7 +235,7 @@
         <details class="ws-plan"><summary><b>The 76 decisions of 11 Dec → what happened to each</b> <span class="small muted">— traceability (Q001–Q076)</span></summary><div id="wsOld"></div></details>`,
       rules: `<details class="ws-plan"><summary><b>How the reassessment decides</b> <span class="small muted">— rules, independence, and the replay on known IDs (support for the evidence, never a substitute)</span></summary><div id="wsRules"></div></details>`
     };
-    el.innerHTML = `${F ? ghlKpis() : ''}<div id="wvGhl"></div>${AX.WSV.journey(slots)}
+    el.innerHTML = `${F ? regroupHtml('ghl') + ghlKpis() : ''}<div id="wvGhl"></div>${AX.WSV.journey(slots)}
       <p class="small muted ws-note">Approved choices are added to <code>GHL Fill Ups</code> (Colab) as an explicit, reviewable table, so the cleaned tab stays reproducible from the original sheets; the notebook writes only those cells and reads them back. Audit files (private): <code>GHL_Decisions_Reassessment_${W.reassess.date}.xlsx</code>, <code>GHL_FillUps_Executed_2026-12-11.xlsx</code>.</p>`;
     AX.WSV.ghlBoard(document.getElementById('wvGhl'));
     AX.seg($('#wsBase', el), [['all', 'All ' + n(W.n) + ' contacts'], ['meta', 'Meta-ad evidence · ' + n(W.completeness.campaign.meta_n)]], gs.base, v => { gs.base = v; drawProg(); });
@@ -363,7 +396,7 @@
     const Cn = (F ? F.pd.clusters : P.clusters).filter(c => c.cat === 'C').reduce((s, c) => s + c.deals, 0);
     const fun = F ? [['Deals of interest', F.pd.deals], ['A GHL contact has the e-mail', F.pd.matched], ['Filled up (complete, or GHL as far as it goes)', F.tabs.pd.deals], ['Complete from GHL', Cn]]
       : [['Deals of interest', S.deals], ['A GHL contact has the e-mail', S.matched], ['With Meta-advertising evidence', S.meta_ev], ['Complete from GHL today', Cn]];
-    el.innerHTML = `${F ? pdKpis() : ''}<div id="wvPd"></div>
+    el.innerHTML = `${F ? regroupHtml('pd') + pdKpis() : ''}<div id="wvPd"></div>
       <section class="ws-sec wv-journey"><div class="ws-sech"><h2>How the GHL join reaches the deals</h2><span class="small muted">coverage, the join, the previous combinations · open any step</span></div>
       <details class="wv-j" open><summary><b>1 · The join funnel</b> <span class="small muted">— from ${n(S.deals)} deals to the ones GHL completes today</span></summary><div class="wv-jb">
         <div class="tbl-wrap"><table class="tbl wv-jt"><tbody>${fun.map(([l, v]) => `<tr><td>${l}</td><td class="wv-jbar"><span class="wv-bar"><i class="s-done" style="width:${(100 * v / S.deals).toFixed(2)}%" data-tip="${l}: ${n(v)}"></i></span></td><td class="r"><b>${n(v)}</b></td><td class="r small">${pc(v, S.deals)}</td></tr>`).join('')}</tbody></table></div>

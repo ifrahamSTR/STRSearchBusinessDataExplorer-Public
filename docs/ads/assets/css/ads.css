@@ -810,3 +810,6 @@ div.wv-lanebtn { cursor: default; }
 .ws-kpis .ws-two { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: .9rem; }
 .ws-kpis > .tbl-wrap { margin-top: .9rem; }
 .ws-kpis .ws-two .tbl-wrap { margin-top: 0; }
+
+.ws-v3bar{display:flex;height:22px;border-radius:4px;overflow:hidden;gap:2px;margin:10px 0 12px}.ws-v3bar span{display:flex;align-items:center;justify-content:center;color:#fff;font-size:11px;font-weight:600;min-width:2px}
+.ws-hist{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--bg-2,#eef1f0);color:var(--muted,#667);margin-left:8px;align-self:center}

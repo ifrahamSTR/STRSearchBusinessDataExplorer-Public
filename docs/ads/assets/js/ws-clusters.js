@@ -355,7 +355,7 @@
     const all = allGhl(), lanesN = V.lanes, tot = Object.values(lanesN).reduce((s, x) => s + x.contacts, 0);
     const openIds = all.filter(c => ['decide', 'valid', 'unres'].includes(c.lane)).map(c => c.id);
     el.innerHTML = `<section class="wv-board">
-      <div class="ws-sech"><h2>GHL clusters · what needs you</h2><span class="small muted">every one of the ${n(tot)} contacts sits in exactly one cluster · sheet read ${esc(V.read.slice(0, 10))}</span></div>
+      <div class="ws-sech"><h2>GHL clusters · what needs you</h2><span class="ws-hist">working view before the 12 Dec regrouping · open decisions still apply</span><span class="small muted">every one of the ${n(tot)} contacts sits in exactly one cluster · sheet read ${esc(V.read.slice(0, 10))}</span></div>
       <div class="wv-lanes" role="group" aria-label="Filter by status">${LANES.map(([k, l, ic]) => {
         const cs = all.filter(c => c.lane === k);
         return `<button type="button" class="wv-lanebtn l-${k}" data-lane="${k}" aria-pressed="${st.lane === k}"><span class="wv-lane l-${k}">${ic}</span><span><b>${esc(l)}</b><span class="small muted">${n(lanesN[k] ? lanesN[k].contacts : 0)} contacts · ${cs.length} cluster${cs.length === 1 ? '' : 's'}</span></span></button>`;
@@ -443,7 +443,7 @@
   function renderPdBoard(el) {
     const P = F ? F.pd.clusters : V.pd, tot = P.reduce((s, c) => s + c.deals, 0);
     el.innerHTML = `<section class="wv-board">
-      <div class="ws-sech"><h2>Pipedrive clusters · after the GHL e-mail join</h2><span class="small muted">${n(tot)} deals of interest · each in one cluster · ${F ? `C and G filled in <code>Pipedrive_Deals (filled up)</code> (${n(F.tabs.pd.deals)} deals); nothing written to Pipedrive itself` : 'analysis only, nothing written to Pipedrive'}</span></div>
+      <div class="ws-sech"><h2>Pipedrive clusters · after the GHL e-mail join</h2><span class="ws-hist">previous grouping (C/G/P/I/U), mapped to the regrouping above in its last column</span><span class="small muted">${n(tot)} deals of interest · each in one cluster · ${F ? `C and G filled in <code>Pipedrive_Deals (filled up)</code> (${n(F.tabs.pd.deals)} deals); nothing written to Pipedrive itself` : 'analysis only, nothing written to Pipedrive'}</span></div>
       <div class="wv-lanes wv-lanes-pd">${PL.map(([k, l, ic]) => { const cs = P.filter(c => c.cat === k); return `<div class="wv-lanebtn l-${PLM[k]}"><span class="wv-lane l-${PLM[k]}">${ic}</span><span><b>${esc(l)}</b><span class="small muted">${n(cs.reduce((s, c) => s + c.deals, 0))} deals · ${cs.length} cluster${cs.length === 1 ? '' : 's'}</span></span></div>`; }).join('')}</div>
       ${bar(PL.map(([k, l]) => { const v = P.filter(c => c.cat === k).reduce((s, c) => s + c.deals, 0); return [v, 's-' + PLM[k], `${l}: ${n(v)} deals`]; }), tot, 'wide')}
       <details class="ws-plan"><summary><b>How to reproduce the join in Google Sheets</b> <span class="small muted">— one helper tab, then every cluster below is a filter</span></summary>${joinRecipe()}</details>
@@ -558,7 +558,7 @@
     const D = V.ghl.decisions.slice().sort((a, b) => b.contacts - a.contacts), dm = Math.max(...D.map(d => d.contacts));
     const j8 = `<div class="tbl-wrap"><table class="tbl wv-jt"><tbody>${D.map(d => `<tr><td class="ws-cid">${d.id}</td><td class="small">${esc(d.kind === 'later' ? 'Later visits' : d.kind === 'contra' ? 'Contradictory attribution' : d.name)} <span class="muted">${LVL[d.lv]}</span></td><td class="wv-jbar">${bar([[d.contacts, 's-' + d.lane, `${d.id}: ${n(d.contacts)} contacts`]], dm)}</td><td class="r">${n(d.contacts)}</td><td class="small">${esc(ACT[d.kind])}</td></tr>`).join('')}</tbody></table></div>
       ${slots.rules}`;
-    return `<section class="ws-sec wv-journey"><div class="ws-sech"><h2>How we reached the current completeness</h2><span class="small muted">the analytical journey · open any step</span></div>
+    return `<section class="ws-sec wv-journey"><div class="ws-sech"><h2>How we reached the current completeness</h2><span class="ws-hist">history: the steps behind the regrouped values</span><span class="small muted">the analytical journey · open any step</span></div>
       ${det('wvJ1', '1 · What the original data contained', 'fill rates of the raw tab, and which contacts have Meta evidence at all', j1)}
       ${det('wvJ2', '2 · Discovering the IDs in the landing page', 'the parameters, and how they were checked against IDs already present', j2)}
       ${det('wvJ3', '3 · UTM names against Meta', 'why names needed aliases, role swaps and the date check', j3)}
