@@ -174,7 +174,8 @@
     const camp = R.by_camp.map(r => `<tr><td>${esc(r.name)}</td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r">${n(r.A3)}</td><td class="r"><b>${n(r.deals)}</b></td></tr>`).join('');
     const meths = R.by_method.map(r => `<tr><td>${r.m} ${r.label} <span class="muted">(${r.conf})</span></td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r">${n(r.A3)}</td></tr>`).join('');
     const bar = R.groups.filter(g => g.deals).map(g => `<span style="flex:${g.deals};background:${tone(g.code)}" title="${g.code} ${g.name}: ${n(g.deals)}">${g.deals > total / 25 ? g.code : ''}</span>`).join('');
-    return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped deals and the approved push (12 Dec)</h2><span class="small muted">Carson: “push the Launch OS campaigns where ALL four IDs are present” · nothing has been pushed</span></div>
+    return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped deals and the approved push (12 Dec)</h2><span class="small muted">Carson: “push the Launch OS campaigns where ALL four IDs are present” · nothing pushed under this approval yet</span></div>
+      ${R.pushed ? `<p class="small"><b>Already in Pipedrive:</b> ${n(R.pushed.deals)} deals (${n(R.pushed.values)} values) from the 11 Dec test push, all group ${Object.keys(R.pushed.groups).join(', ')}: correct values, but outside this approval (not Launch OS). The push notebook keeps them as done and needs a new test inside the approved scope.</p>` : ''}
       ${kpiHtml([
         { l: 'Meet the approval', v: n(A.deals), c: 'var(--l-done)', p: `Launch OS + Campaign, Ad Set, Ad and Click ID · ${n(4 * A.deals)} field values` },
         { l: 'Default push scope (A1 + A2)', v: n(A.default), c: 'var(--l-done)', p: `${n(4 * A.default)} field values · every value has independent evidence` },
