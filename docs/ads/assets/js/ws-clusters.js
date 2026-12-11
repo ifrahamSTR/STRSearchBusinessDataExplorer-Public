@@ -12,7 +12,7 @@
     ['decide', 'Needs your decision', '!', 'One decision covers every contact listed. Open a cluster, validate it with the steps, record your choice.'],
     ['valid', 'Validated · not yet written', '◐', 'Exactly one Meta object fits every contact, and the evidence is shown step by step. Your OK writes them to Copy of GHL_Contacts.'],
     ['unres', 'Unresolved / conflicting', '✕', 'The contact\'s own fields contradict each other or name a later visit. Blank is the safe default.'],
-    ['done', 'Completed', '✓', F ? 'Filled in green in the “(filled up)” tabs of the workbooks (original sheets unchanged), or written earlier and read back. Kept with their evidence so they can be re-checked or challenged.' : 'Written and read back. Kept with their evidence so they can be re-checked or challenged.'],
+    ['done', 'Completed', '✓', F ? 'Filled in green in the “(filled up)” tabs of the Google Sheets (original tabs unchanged), or written earlier and read back. Kept with their evidence so they can be re-checked or challenged.' : 'Written and read back. Kept with their evidence so they can be re-checked or challenged.'],
     ['none', 'Nothing to recover', '–', 'No Meta evidence in the row. A blank ID here is not missing attribution.']];
   const LANES = F ? LANES_ALL.filter(l => l[0] !== 'valid') : LANES_ALL;   // with the filled-up tabs, validated = completed
   const LANE = Object.fromEntries(LANES_ALL.map(l => [l[0], l]));
@@ -256,6 +256,18 @@
     return `<div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Object named in the contacts' own fields</th><th>Created</th><th class="r">Contacts</th><th>Contacts created</th></tr></thead><tbody>
       ${c.later_objs.map(o => `<tr><td>${refHtml(o.ref)}</td><td class="nowrap">${esc(o.created)}</td><td class="r">${n(o.contacts)}</td><td class="small nowrap">${esc(o.first)} → ${esc(o.last)}</td></tr>`).join('')}</tbody></table></div>`;
   }
+  function progressHtml(R, col) {
+    const P = R.progress, outs = [...new Set(P.ghl.map(x => x[1]))].sort((a, b) => (a.startsWith('complete') ? 0 : 1) - (b.startsWith('complete') ? 0 : 1) || a.localeCompare(b));
+    const g = (c, o) => (P.ghl.find(x => x[0] === c && x[1] === o) || [0, 0, 0])[2];
+    const pdc = (cat, c) => (P.pd.by_class.find(x => x[0] === cat && x[1] === c) || [0, 0, 0])[2];
+    const tot = o => R.classes.reduce((s, x) => s + g(x[0], o), 0);
+    return `<details class="wv-sub" open><summary><b>P001 in the history: where its contacts stand, and what Pipedrive receives from them</b> <span class="muted">· GHL cluster → Pipedrive</span></summary>
+      <p class="small">P001 is no longer a separate mechanism. After the reassessment its contacts are judged like every other contact: confirmed ones are <i>complete</i>, the others sit in the same decision clusters as everyone else. The Pipedrive deals then receive whatever GHL holds today.</p>
+      <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>P001 class</th>${outs.map(o => `<th class="r">${esc(o)}</th>`).join('')}<th class="r">Contacts</th><th class="r">Filled Pipedrive deals (C)</th><th class="r">Deals still waiting (P)</th></tr></thead><tbody>
+      ${R.classes.map(([k, v]) => `<tr><td><span class="wv-lg ${col[k]}"></span> ${esc(k)}</td>${outs.map(o => `<td class="r">${g(k, o) ? n(g(k, o)) : '<span class="muted">–</span>'}</td>`).join('')}<td class="r"><b>${n(v)}</b></td><td class="r">${pdc('C', k) ? n(pdc('C', k)) : '<span class="muted">–</span>'}</td><td class="r">${pdc('P', k) ? n(pdc('P', k)) : '<span class="muted">–</span>'}</td></tr>`).join('')}
+      <tr><td><b>All P001 contacts</b></td>${outs.map(o => `<td class="r"><b>${n(tot(o))}</b></td>`).join('')}<td class="r"><b>${n(R.classes.reduce((s, x) => s + x[1], 0))}</b></td><td class="r"><b>${n(P.pd.via.C || 0)}</b></td><td class="r"><b>${n(P.pd.via.P || 0)}</b></td></tr></tbody></table></div>
+      <p class="small muted"><b>${n(P.pd.via.C || 0)}</b> of the ${n(P.pd.filled)} filled Pipedrive deals rest on a P001 value; the other ${n(P.pd.filled - (P.pd.via.C || 0))} come from rules that never used P001. Deals whose contact was “Manually validated (Pipedrive)” are not independent evidence for Pipedrive: the validation itself used those deals. They are filled because GHL and Meta contradict nothing, and they stay identifiable in the <code>ghl_value_sources</code> column (“8 P001 (reassessed)”).</p></details>`;
+  }
   function p001ReHtml(R) {
     const tot = R.classes.reduce((s, x) => s + x[1], 0);
     const col = { 'Independently confirmed': 's-done', 'Partially confirmed': 's-validh', 'Manually validated (Pipedrive)': 's-valid', 'Partially confirmed, no Pipedrive support': 's-decide', Contradictory: 's-unres', Unresolved: 's-none' };
@@ -263,6 +275,7 @@
       ${bar(R.classes.map(([k, v]) => [v, col[k], `${k}: ${v}`]), tot, 'wide')}
       <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Class</th><th class="r">Contacts</th><th class="r">Cells filled</th><th class="r">Pipedrive support</th><th>Filled</th></tr></thead><tbody>
       ${R.classes.map(([k, v, cl, ps]) => `<tr><td><span class="wv-lg ${col[k]}"></span> ${esc(k)}</td><td class="r"><b>${n(v)}</b></td><td class="r">${n(cl)}</td><td class="r">${n(ps)}</td><td class="small">${esc({ 'Independently confirmed': 'all levels', 'Partially confirmed': 'all levels', 'Manually validated (Pipedrive)': 'all levels (your manual check + the deal)', 'Partially confirmed, no Pipedrive support': 'confirmed levels only', Contradictory: 'only confirmed levels above the contradiction', Unresolved: 'nothing' }[k] || '')}</td></tr>`).join('')}</tbody></table></div>
+      ${R.progress ? progressHtml(R, col) : ''}
       <details class="wv-sub"><summary><b>Campaign · ad set · ad, per contact</b> <span class="muted">· ${R.patterns.length} patterns</span></summary><div class="tbl-wrap"><table class="tbl wv-sm"><tbody>${R.patterns.map(([l, k, v]) => `<tr><td class="small">${esc(l)}</td><td class="small">${esc(k)}</td><td class="r">${n(v)}</td></tr>`).join('')}</tbody></table></div></details>
       <details class="wv-sub" open><summary><b>The ${R.rows.length} contacts not filled in full</b> <span class="muted">· contradictory, unresolved, partial without Pipedrive</span></summary><div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Row</th><th>Class</th><th>Created</th><th>utm_campaign (O)</th><th>utm_term (Q)</th><th>utm_content (P)</th><th>Levels</th><th>Filled</th><th>Why</th><th>Now</th></tr></thead><tbody>
       ${R.rows.map(x => `<tr><td><b>${x.row}</b></td><td class="small">${esc(x.cls)}</td><td class="small nowrap">${esc(x.created)}</td><td class="small">${esc(x.camp)}</td><td class="small">${esc(x.term)}</td><td class="small">${esc(x.content)}</td><td class="small">${esc(x.levels)}</td><td class="small">${esc(x.filled)}</td><td class="small">${esc(x.why)}</td><td class="ws-cid">${esc(x.now)}</td></tr>`).join('')}</tbody></table></div>
