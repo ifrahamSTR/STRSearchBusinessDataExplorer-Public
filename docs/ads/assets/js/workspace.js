@@ -116,29 +116,43 @@
   /* ------------------------------------------------------------ headline statistics + the unmatched-deals table (filled-up overlay) */
   const kpiHtml = (items, cls) => `<div class="kpis ${cls || ''}">${items.map(k => `<div class="kpi${k.go ? ' kpi-go' : ''}" style="--k:${k.c || 'var(--accent)'}"${k.go ? ` data-go="${k.go}" tabindex="0" role="button" title="Open the table"` : ''}><div class="kl">${k.l}</div><div class="kv">${k.v}</div><div class="kp">${k.p || ''}</div>${k.d ? `<div class="kd">${k.d}</div>` : ''}</div>`).join('')}</div>`;
   function ghlKpis() {
-    const C = F.coverage, L = { fbclid: 'fbclid', campaign: 'Campaign IDs', adset: 'Ad set IDs', ad: 'Ad IDs' }, T = F.tabs.ghl;
-    const row2 = ['fbclid', 'campaign', 'adset', 'ad'].map(k => { const c = C[k]; return { l: `${L[k]} recovered`, v: '+' + n(c.filled_all - c.original_all), c: 'var(--l-done)',
-      p: `${n(c.original_all)} → <b>${n(c.filled_all)}</b> of ${n(c.all)} contacts (${pc(c.filled_all, c.all)})`, d: `${pc(c.filled_meta, c.meta)} of the ${n(c.meta)} contacts with Meta evidence` }; });
+    const C = F.coverage, L = { fbclid: 'fbclid', campaign: 'Campaign ID', adset: 'Ad Set ID', ad: 'Ad ID' }, T = F.tabs.ghl;
+    const rows = ['fbclid', 'campaign', 'adset', 'ad'].map(k => { const c = C[k];
+      return `<tr><th scope="row">${L[k]}</th><td class="r muted">${n(c.original_all)}</td><td class="r"><b>${n(c.filled_all)}</b></td><td class="r"><span class="ws-w"><b>+${n(c.filled_all - c.original_all)}</b></span></td>
+        <td class="ws-pcell">${bars([[c.original_all, 'o'], [c.filled_all - c.original_all, 'w']], c.all)}</td>
+        <td class="r small">${pc(c.original_all, c.all)} → <b>${pc(c.filled_all, c.all)}</b></td><td class="r small">${pc(c.original_meta, c.meta)} → <b>${pc(c.filled_meta, c.meta)}</b></td>
+        <td class="r">${k === 'fbclid' ? '<span class="muted">–</span>' : `<span class="ws-man">${n(c.pending)}</span>`}</td></tr>`; }).join('');
     return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>GHL in numbers</h2><span class="small muted">from the original sheet to <code>GHL_Contacts (filled up)</code></span></div>
       ${kpiHtml([
         { l: 'Contacts in GHL', v: n(C.campaign.all), p: `${n(C.campaign.meta)} have Meta-advertising evidence (${pc(C.campaign.meta, C.campaign.all)})` },
         { l: 'Contacts with a recovered value', v: n(T.contacts), c: 'var(--l-done)', p: `${n(T.cells)} cells written, in green` },
         { l: 'Validated recoveries', v: n(F.validated.contacts), c: 'var(--l-valid)', p: `${n(F.validated.cells)} cells · plus ${n(F.either.filled)} Ad IDs from ad names` },
         { l: 'Decisions still open', v: n(F.decisions.n), c: 'var(--l-decide)', p: `${n(F.decisions.contacts)} contacts wait on you (N01–N${F.decisions.n})` }], 'k4')}
-      ${kpiHtml(row2, 'k4')}</section>`;
+      <div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Parameter</th><th class="r">Initially</th><th class="r">After fill up</th><th class="r">Recovered</th><th>Initially <span class="ws-lg o"></span> · recovered <span class="ws-lg w"></span></th><th class="r">All ${n(C.campaign.all)} contacts</th><th class="r">${n(C.campaign.meta)} with Meta evidence</th><th class="r">Still in a decision</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="small muted">Initially = the original <code>GHL_Contacts</code> tab; after = <code>GHL_Contacts (filled up)</code>. Contacts without Meta evidence (organic or other channels) are not missing attribution, so the Meta-evidence column is the fair coverage.</p></section>`;
   }
   function pdKpis() {
     const P = F.pd, U = F.unmatched, D = P.deals, Fl = F.tabs.pd.deals, cov = P.coverage;
     const mk = {}; P.clusters.forEach(c => { mk[c.cat] = (mk[c.cat] || 0) + c.deals; });
-    const noData = D - U.n - Fl, row2 = [['fbclid', 'fbclid'], ['campaign', 'Campaign IDs'], ['adset', 'Ad set IDs'], ['ad', 'Ad IDs']].map(([k, l]) => ({ l: `${l} recovered`, v: n(cov[k].after), c: 'var(--l-done)', p: `of ${n(D)} deals (${pc(cov[k].after, D)})`, d: `${n(D - cov[k].after)} deals still blank` }));
+    const noData = D - U.n - Fl, u23 = noData - (mk.P || 0) - (mk.I || 0);
+    const rows = [['fbclid', 'fbclid'], ['campaign', 'Campaign ID'], ['adset', 'Ad Set ID'], ['ad', 'Ad ID']].map(([k, l]) => { const c = cov[k];
+      return `<tr><th scope="row">${l}</th><td class="r muted">${n(c.before)}</td><td class="r"><b>${n(c.after)}</b></td><td class="r"><span class="ws-w"><b>+${n(c.after - c.before)}</b></span></td>
+        <td class="ws-pcell">${bars([[c.before, 'o'], [c.after - c.before, 'w']], D)}</td><td class="r small">${pc(c.before, D)} → <b>${pc(c.after, D)}</b></td><td class="r">${n(D - c.after)}</td></tr>`; }).join('');
     return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Pipedrive in numbers</h2><span class="small muted">${n(D)} deals of interest (paid Meta source) out of ${n(U.total_deals)} deals in <code>Pipedrive_Deals</code></span></div>
       ${kpiHtml([
         { l: 'Deals of interest', v: n(D), p: `${n(P.clusters.reduce((a, c) => a + c.won, 0))} won` },
         { l: 'E-mail found in GHL', v: n(P.matched), c: 'var(--l-valid)', p: `${pc(P.matched, D)} of the deals` },
         { l: 'No GHL contact with the e-mail', v: n(U.n), c: 'var(--l-unres)', go: 'wsUnm', p: `${pc(U.n, D)} · ${n(U.won)} of them won`, d: 'open the table with the e-mails ↓' },
-        { l: 'E-mail found, no usable data', v: n(noData), c: 'var(--l-decide)', p: `${n(mk.P || 0)} wait on a GHL decision · ${n(mk.I || 0)} conflicting`, d: `${n(D - U.n - Fl - (mk.P || 0) - (mk.I || 0))} GHL contacts without a Meta ID or created after the deal` },
+        { l: 'E-mail found, no usable data', v: n(noData), c: 'var(--l-decide)', p: `${pc(noData, D)} · ${n(mk.P || 0)} wait on a GHL decision` },
         { l: 'Filled up', v: n(Fl), c: 'var(--l-done)', p: `${pc(Fl, D)} of the deals · ${n(F.tabs.pd.cells)} cells` }])}
-      ${kpiHtml(row2, 'k4')}</section>`;
+      <div class="ws-two"><div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Parameter</th><th class="r">Initially</th><th class="r">After fill up</th><th class="r">Recovered</th><th>Initially <span class="ws-lg o"></span> · recovered <span class="ws-lg w"></span></th><th class="r">Coverage of ${n(D)} deals</th><th class="r">Still blank</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Why the other deals have no Campaign ID</th><th class="r">Deals</th><th class="r">Share</th></tr></thead><tbody>
+        <tr><td><a href="#wsUnm" data-go="wsUnm">No GHL contact with the deal's e-mail</a></td><td class="r"><b>${n(U.n)}</b></td><td class="r small">${pc(U.n, D)}</td></tr>
+        <tr><td>GHL contact found, but no Meta ID or created after the deal</td><td class="r"><b>${n(u23)}</b></td><td class="r small">${pc(u23, D)}</td></tr>
+        <tr><td>Waits on one of your GHL decisions</td><td class="r"><b>${n(mk.P || 0)}</b></td><td class="r small">${pc(mk.P || 0, D)}</td></tr>
+        <tr><td>GHL contacts disagree (to investigate)</td><td class="r"><b>${n(mk.I || 0)}</b></td><td class="r small">${pc(mk.I || 0, D)}</td></tr>
+        <tr><td class="muted">Filled up (Campaign ID)</td><td class="r muted">${n(cov.campaign.after)}</td><td class="r small muted">${pc(cov.campaign.after, D)}</td></tr></tbody></table></div></div>
+      <p class="small muted">Initially, the Click / Campaign / Ad Set / Ad ID columns of <code>Pipedrive_Deals</code> are blank in every deal; fbclid and the IDs come only from the GHL contacts that share the deal's e-mail.</p></section>`;
   }
   const unm = { kind: 'all', status: 'all', q: '', shown: 50 };
   function unmHtml() {
@@ -167,7 +181,7 @@
     const cp = $('#wsuCopy', el);
     if (cp) cp.addEventListener('click', () => navigator.clipboard.writeText(['row\tdeal\te-mail\tkind\tclosest GHL e-mail\tcreated\tstage\tstatus\tsource\tcampaign'].concat(rows().map(r => [r.row, r.deal, r.email, r.kind, r.close, r.created, r.stage, r.status, r.src, r.camp].join('\t'))).join('\n')).then(() => { cp.textContent = 'Copied ✓'; setTimeout(() => { cp.textContent = 'Copy e-mails'; }, 1200); }));
     el.querySelectorAll('[data-go]').forEach(k => { const go = () => { const d = document.getElementById(k.dataset.go); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
-      k.addEventListener('click', go); k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
+      k.addEventListener('click', e => { e.preventDefault(); go(); }); k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
     draw();
   }
 

@@ -805,3 +805,8 @@ div.wv-lanebtn { cursor: default; }
 .wsu td.nowrap { white-space: nowrap; }
 .wsu-wrap { max-height: 34rem; overflow: auto; }
 .wsu thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.ws-before-after th, .ws-before-after td { white-space: nowrap; }
+.ws-before-after td.ws-pcell { min-width: 9rem; }
+.ws-kpis .ws-two { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: .9rem; }
+.ws-kpis > .tbl-wrap { margin-top: .9rem; }
+.ws-kpis .ws-two .tbl-wrap { margin-top: 0; }
