@@ -112,6 +112,65 @@
     ({ meta: renderMeta, ghl: renderGhl, pipedrive: renderPipedrive })[k]();
   }
 
+
+  /* ------------------------------------------------------------ headline statistics + the unmatched-deals table (filled-up overlay) */
+  const kpiHtml = (items, cls) => `<div class="kpis ${cls || ''}">${items.map(k => `<div class="kpi${k.go ? ' kpi-go' : ''}" style="--k:${k.c || 'var(--accent)'}"${k.go ? ` data-go="${k.go}" tabindex="0" role="button" title="Open the table"` : ''}><div class="kl">${k.l}</div><div class="kv">${k.v}</div><div class="kp">${k.p || ''}</div>${k.d ? `<div class="kd">${k.d}</div>` : ''}</div>`).join('')}</div>`;
+  function ghlKpis() {
+    const C = F.coverage, L = { fbclid: 'fbclid', campaign: 'Campaign IDs', adset: 'Ad set IDs', ad: 'Ad IDs' }, T = F.tabs.ghl;
+    const row2 = ['fbclid', 'campaign', 'adset', 'ad'].map(k => { const c = C[k]; return { l: `${L[k]} recovered`, v: '+' + n(c.filled_all - c.original_all), c: 'var(--l-done)',
+      p: `${n(c.original_all)} → <b>${n(c.filled_all)}</b> of ${n(c.all)} contacts (${pc(c.filled_all, c.all)})`, d: `${pc(c.filled_meta, c.meta)} of the ${n(c.meta)} contacts with Meta evidence` }; });
+    return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>GHL in numbers</h2><span class="small muted">from the original sheet to <code>GHL_Contacts (filled up)</code></span></div>
+      ${kpiHtml([
+        { l: 'Contacts in GHL', v: n(C.campaign.all), p: `${n(C.campaign.meta)} have Meta-advertising evidence (${pc(C.campaign.meta, C.campaign.all)})` },
+        { l: 'Contacts with a recovered value', v: n(T.contacts), c: 'var(--l-done)', p: `${n(T.cells)} cells written, in green` },
+        { l: 'Validated recoveries', v: n(F.validated.contacts), c: 'var(--l-valid)', p: `${n(F.validated.cells)} cells · plus ${n(F.either.filled)} Ad IDs from ad names` },
+        { l: 'Decisions still open', v: n(F.decisions.n), c: 'var(--l-decide)', p: `${n(F.decisions.contacts)} contacts wait on you (N01–N${F.decisions.n})` }], 'k4')}
+      ${kpiHtml(row2, 'k4')}</section>`;
+  }
+  function pdKpis() {
+    const P = F.pd, U = F.unmatched, D = P.deals, Fl = F.tabs.pd.deals, cov = P.coverage;
+    const mk = {}; P.clusters.forEach(c => { mk[c.cat] = (mk[c.cat] || 0) + c.deals; });
+    const noData = D - U.n - Fl, row2 = [['fbclid', 'fbclid'], ['campaign', 'Campaign IDs'], ['adset', 'Ad set IDs'], ['ad', 'Ad IDs']].map(([k, l]) => ({ l: `${l} recovered`, v: n(cov[k].after), c: 'var(--l-done)', p: `of ${n(D)} deals (${pc(cov[k].after, D)})`, d: `${n(D - cov[k].after)} deals still blank` }));
+    return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Pipedrive in numbers</h2><span class="small muted">${n(D)} deals of interest (paid Meta source) out of ${n(U.total_deals)} deals in <code>Pipedrive_Deals</code></span></div>
+      ${kpiHtml([
+        { l: 'Deals of interest', v: n(D), p: `${n(P.clusters.reduce((a, c) => a + c.won, 0))} won` },
+        { l: 'E-mail found in GHL', v: n(P.matched), c: 'var(--l-valid)', p: `${pc(P.matched, D)} of the deals` },
+        { l: 'No GHL contact with the e-mail', v: n(U.n), c: 'var(--l-unres)', go: 'wsUnm', p: `${pc(U.n, D)} · ${n(U.won)} of them won`, d: 'open the table with the e-mails ↓' },
+        { l: 'E-mail found, no usable data', v: n(noData), c: 'var(--l-decide)', p: `${n(mk.P || 0)} wait on a GHL decision · ${n(mk.I || 0)} conflicting`, d: `${n(D - U.n - Fl - (mk.P || 0) - (mk.I || 0))} GHL contacts without a Meta ID or created after the deal` },
+        { l: 'Filled up', v: n(Fl), c: 'var(--l-done)', p: `${pc(Fl, D)} of the deals · ${n(F.tabs.pd.cells)} cells` }])}
+      ${kpiHtml(row2, 'k4')}</section>`;
+  }
+  const unm = { kind: 'all', status: 'all', q: '', shown: 50 };
+  function unmHtml() {
+    const U = F.unmatched;
+    return `<details class="wv-j" id="wsUnm"><summary><b>5 · The ${n(U.n)} deals with no GHL contact</b> <span class="small muted">— the deal's e-mail is in no GHL contact${U.private ? ', with the e-mails' : ' (e-mails are hidden in the public build)'}</span></summary><div class="wv-jb">
+      <div class="ws-chips">${U.kinds.map(([k, v]) => `<span><b>${n(v)}</b> ${esc(k)}</span>`).join('')}<span><b>${n(U.won)}</b> won</span></div>
+      <p class="small muted">Every deal below carries a paid Meta source in Pipedrive, but no GHL contact has its e-mail, so nothing can be filled. Typical causes: the visitor used another e-mail on the booking form than on the GHL form, a typo, or the deal was created by hand. “One edit away” and “same name, other domain” list the closest GHL e-mail, to check by hand. Nothing is changed in GHL or Pipedrive.</p>
+      <div class="wsu-bar"><input type="search" id="wsuQ" placeholder="${U.private ? 'Search e-mail, campaign, stage, row…' : 'Search campaign, stage, row…'}" aria-label="Filter the deals">
+        <select id="wsuKind" aria-label="Kind"><option value="all">All kinds</option>${U.kinds.map(([k]) => `<option>${esc(k)}</option>`).join('')}</select>
+        <select id="wsuStatus" aria-label="Status"><option value="all">Won, lost, open</option><option>Won</option><option>Lost</option><option>Open</option></select>
+        ${U.private ? '<button type="button" class="btn sm" id="wsuCopy">Copy e-mails</button>' : ''}<span class="small muted" id="wsuCount"></span></div>
+      <div class="tbl-wrap wsu-wrap"><table class="tbl ws-sm wsu"><thead><tr><th>Sheet row</th>${U.private ? '<th>Deal</th><th>E-mail in Pipedrive</th>' : ''}<th>Kind</th>${U.private ? '<th>Closest GHL e-mail</th>' : ''}<th>Created</th><th>Stage</th><th>Status</th><th>Source</th><th>Campaign (Pipedrive UTM)</th></tr></thead><tbody id="wsuBody"></tbody></table></div>
+      <button type="button" class="btn sm" id="wsuMore">Show more</button></div></details>`;
+  }
+  function wireUnm(el) {
+    const U = F.unmatched, body = $('#wsuBody', el); if (!body) return;
+    const rows = () => { const q = unm.q.toLowerCase(); return U.rows.filter(r => (unm.kind === 'all' || r.kind === unm.kind) && (unm.status === 'all' || r.status === unm.status)
+      && (!q || [r.row, r.email, r.close, r.kind, r.stage, r.src, r.camp, r.deal].join(' ').toLowerCase().includes(q))); };
+    const draw = () => { const rs = rows();
+      body.innerHTML = rs.slice(0, unm.shown).map(r => `<tr><td class="ws-cid">${r.row}</td>${U.private ? `<td class="small">${esc(r.deal)}</td><td class="small nowrap"><b>${esc(r.email)}</b></td>` : ''}<td class="small nowrap">${esc(r.kind)}</td>${U.private ? `<td class="small nowrap">${esc(r.close)}</td>` : ''}<td class="small nowrap">${esc(r.created)}</td><td class="small nowrap">${esc(r.stage)}</td><td class="small"><span class="ws-cat ${r.status === 'Won' ? 'c-D' : r.status === 'Lost' ? 'c-N' : 'c-R'}">${r.status}</span></td><td class="small">${esc(r.src)}</td><td class="small">${esc(r.camp)}</td></tr>`).join('') || `<tr><td colspan="9" class="muted">No deal matches the filter.</td></tr>`;
+      $('#wsuCount', el).textContent = `${n(rs.length)} of ${n(U.n)} deals`; $('#wsuMore', el).style.display = rs.length > unm.shown ? '' : 'none'; };
+    $('#wsuQ', el).addEventListener('input', e => { unm.q = e.target.value; unm.shown = 50; draw(); });
+    $('#wsuKind', el).addEventListener('change', e => { unm.kind = e.target.value; unm.shown = 50; draw(); });
+    $('#wsuStatus', el).addEventListener('change', e => { unm.status = e.target.value; unm.shown = 50; draw(); });
+    $('#wsuMore', el).addEventListener('click', () => { unm.shown += 100; draw(); });
+    const cp = $('#wsuCopy', el);
+    if (cp) cp.addEventListener('click', () => navigator.clipboard.writeText(['row\tdeal\te-mail\tkind\tclosest GHL e-mail\tcreated\tstage\tstatus\tsource\tcampaign'].concat(rows().map(r => [r.row, r.deal, r.email, r.kind, r.close, r.created, r.stage, r.status, r.src, r.camp].join('\t'))).join('\n')).then(() => { cp.textContent = 'Copied ✓'; setTimeout(() => { cp.textContent = 'Copy e-mails'; }, 1200); }));
+    el.querySelectorAll('[data-go]').forEach(k => { const go = () => { const d = document.getElementById(k.dataset.go); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
+      k.addEventListener('click', go); k.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }); });
+    draw();
+  }
+
   /* ------------------------------------------------------------ GHL: the cluster board first (ws-clusters.js), then the journey */
   const CAT = { R: 'Deterministic · awaiting OK', M: 'Needs your approval', X: 'Insufficient / contradictory', D: 'Completed', N: 'Nothing to recover' };
   const LABEL_ = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', '*': 'Per contact' };
@@ -129,7 +188,7 @@
         <details class="ws-plan"><summary><b>The 76 decisions of 11 Dec → what happened to each</b> <span class="small muted">— traceability (Q001–Q076)</span></summary><div id="wsOld"></div></details>`,
       rules: `<details class="ws-plan"><summary><b>How the reassessment decides</b> <span class="small muted">— rules, independence, and the replay on known IDs (support for the evidence, never a substitute)</span></summary><div id="wsRules"></div></details>`
     };
-    el.innerHTML = `<div id="wvGhl"></div>${AX.WSV.journey(slots)}
+    el.innerHTML = `${F ? ghlKpis() : ''}<div id="wvGhl"></div>${AX.WSV.journey(slots)}
       <p class="small muted ws-note">Approved choices are added to <code>GHL Fill Ups</code> (Colab) as an explicit, reviewable table, so the cleaned tab stays reproducible from the original sheets; the notebook writes only those cells and reads them back. Audit files (private): <code>GHL_Decisions_Reassessment_${W.reassess.date}.xlsx</code>, <code>GHL_FillUps_Executed_2026-12-11.xlsx</code>.</p>`;
     AX.WSV.ghlBoard(document.getElementById('wvGhl'));
     AX.seg($('#wsBase', el), [['all', 'All ' + n(W.n) + ' contacts'], ['meta', 'Meta-ad evidence · ' + n(W.completeness.campaign.meta_n)]], gs.base, v => { gs.base = v; drawProg(); });
@@ -290,7 +349,7 @@
     const Cn = (F ? F.pd.clusters : P.clusters).filter(c => c.cat === 'C').reduce((s, c) => s + c.deals, 0);
     const fun = F ? [['Deals of interest', F.pd.deals], ['A GHL contact has the e-mail', F.pd.matched], ['Filled up (complete, or GHL as far as it goes)', F.tabs.pd.deals], ['Complete from GHL', Cn]]
       : [['Deals of interest', S.deals], ['A GHL contact has the e-mail', S.matched], ['With Meta-advertising evidence', S.meta_ev], ['Complete from GHL today', Cn]];
-    el.innerHTML = `<div id="wvPd"></div>
+    el.innerHTML = `${F ? pdKpis() : ''}<div id="wvPd"></div>
       <section class="ws-sec wv-journey"><div class="ws-sech"><h2>How the GHL join reaches the deals</h2><span class="small muted">coverage, the join, the previous combinations · open any step</span></div>
       <details class="wv-j" open><summary><b>1 · The join funnel</b> <span class="small muted">— from ${n(S.deals)} deals to the ones GHL completes today</span></summary><div class="wv-jb">
         <div class="tbl-wrap"><table class="tbl wv-jt"><tbody>${fun.map(([l, v]) => `<tr><td>${l}</td><td class="wv-jbar"><span class="wv-bar"><i class="s-done" style="width:${(100 * v / S.deals).toFixed(2)}%" data-tip="${l}: ${n(v)}"></i></span></td><td class="r"><b>${n(v)}</b></td><td class="r small">${pc(v, S.deals)}</td></tr>`).join('')}</tbody></table></div>
@@ -307,9 +366,10 @@
       <details class="wv-j"><summary><b>4 · The previous combinations P001–P130</b> <span class="small muted">— kept for traceability: what the join did to each</span></summary><div class="wv-jb"><div class="ws-chips">${['no longer needed', 'partly resolved', 'unchanged'].map(k => `<span><b>${S.old_status[k] || 0}</b> ${k}</span>`).join('')}</div>
         <details class="ws-plan"><summary><b>Each previous combination → its deals' new clusters</b> <span class="small muted">— traceability</span></summary><div class="tbl-wrap"><table class="tbl ws-g ws-sm"><thead><tr><th>Previous</th><th class="r">Deals</th><th class="r">Complete from GHL</th><th class="r">Gain a level</th><th>Status</th><th>New clusters of its deals</th></tr></thead><tbody>
         ${P.old.map(o => `<tr><td class="ws-cid">${o.id}</td><td class="r">${n(o.deals)}</td><td class="r">${n(o.complete)}</td><td class="r">${n(o.gained)}</td><td><span class="ws-cat ${o.status === 'no longer needed' ? 'c-D' : o.status === 'partly resolved' ? 'c-R' : 'c-N'}">${o.status}</span></td><td class="small">${Object.entries(o.new).map(([k, v]) => `${k} ${n(v)}`).join(' · ')}</td></tr>`).join('')}</tbody></table></div></details>
-        <details class="ws-plan" id="wsTut"><summary><b>Previous combination tutorial (P001–P130)</b> <span class="small muted">— kept for traceability, built on the 8 Dec snapshots</span></summary><section id="tutorial"><div id="tutorial-root"><p class="muted">Opens on demand…</p></div></section></details></div></details></section>
+        <details class="ws-plan" id="wsTut"><summary><b>Previous combination tutorial (P001–P130)</b> <span class="small muted">— kept for traceability, built on the 8 Dec snapshots</span></summary><section id="tutorial"><div id="tutorial-root"><p class="muted">Opens on demand…</p></div></section></details></div></details>${F ? unmHtml() : ''}</section>
       <p class="small muted ws-note">${F ? `Nothing is written to Pipedrive itself (no API updates). The values are in the <code>Pipedrive_Deals (filled up)</code> tab of <code>DIM - Pipedrive_API.xlsx</code> (BD Click_ID, BF Ad_ID, BG AdSet_ID, BH Campaign_ID, green); the notebook <i>Pipedrive Fill Ups</i> reproduces it.` : `Analysis only: nothing is written to Pipedrive. The handover writes GHL's cleaned values after GHL is complete and approved. Per-deal audit (private): <code>Pipedrive_GHL_Join_Analysis_${P.date}.xlsx</code>.`}</p>`;
     AX.WSV && window.ADS_WSV && AX.WSV.pdBoard(document.getElementById('wvPd'));
+    if (F) wireUnm(el);
     AX.seg($('#wsPbase', el), [['all', 'All ' + n(S.deals) + ' deals'], ['meta', 'Deals with Meta evidence · ' + n(S.meta_ev)]], ps.base, v => { ps.base = v; drawPcov(); });
     drawPcov();
     $('#wsTut', el).addEventListener('toggle', e => {

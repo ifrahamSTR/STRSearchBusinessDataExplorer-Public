@@ -791,3 +791,17 @@ div.wv-lanebtn { cursor: default; }
 
 /* the '(filled up)' tabs overlay (workspace-fill.js) */
 .wv-fillnote { border-left: 3px solid var(--l-done); background: color-mix(in srgb, var(--l-done) 9%, transparent); padding: .45rem .75rem; margin: .2rem 0 .8rem; font-size: .875rem; border-radius: 0 6px 6px 0; }
+
+/* headline statistics (filled-up overlay) */
+.ws-kpis { margin: 0 0 1.4rem; }
+.ws-kpis .kpis + .kpis { margin-top: .7rem; }
+.kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpi.kpi-go { cursor: pointer; }
+.kpi.kpi-go:hover, .kpi.kpi-go:focus-visible { border-color: var(--l-unres); outline: none; }
+.kpi.kpi-go .kd { color: var(--link); }
+.wsu-bar { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin: .6rem 0; }
+.wsu-bar input[type=search] { min-width: 16rem; padding: .35rem .6rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.wsu-bar select { padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
+.wsu td.nowrap { white-space: nowrap; }
+.wsu-wrap { max-height: 34rem; overflow: auto; }
+.wsu thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
