@@ -24,9 +24,10 @@
     add('done', V.lanes.valid ? V.lanes.valid.contacts : 0); delete V.lanes.valid;
     Object.entries(F.lane_move.from).forEach(([k, v]) => add(k, -v));
     Object.entries(F.lane_move.to).forEach(([k, v]) => add(k, v));
-    G.decisions.forEach(c => { const d = F.dec_delta[c.id]; if (d) { c.contacts += d.rows.length; c.rows_c = (c.rows_c || []).concat(d.rows_c); c.added = d; } });
-    F.dec_new.forEach(d => G.decisions.push(Object.assign({}, d, { name: 'P001 values contradicted by the contact’s own names', text: { action: 'Accept the P001 value contact by contact, or keep blank' }, cands: d.cands.map(r => ({ ref: r })), fillHtml: () => n23Html(d) })));
-    const h6 = G.done.find(c => c.id === 'H06'); if (h6) h6.p001re = F.p001;
+    G.done = G.done.filter(c => c.id !== 'H06');                 // P001 is no longer part of the analysis (12 Dec)
+    G.decisions.forEach(c => { const d = F.dec_map[c.id]; if (!d) return; c.was = c.id; c.id = d.id;     // decisions renumbered by size, as in the Sheet
+      if (d.rows.length) { c.contacts += d.rows.length; c.rows_c = (c.rows_c || []).concat(d.rows_c); c.added = d; } });
+    G.decisions.sort((a, b) => a.id.localeCompare(b.id));
     G.done.push({ id: 'H07', lane: 'done', kind: 'done', date: 'filled up', label: 'Ad IDs from ad names inside the newly verified ad sets', contacts: F.either.filled,
       cells: { Ad: F.either.filled, 'Ad set': F.either.adsets }, rows_c: F.either.rows_c, fillHtml: () => h07Html() });
   }
@@ -221,7 +222,7 @@
     if (c.fillHtml) return decisionBox(c) + c.fillHtml();
     const T = c.filled ? Object.assign({}, c.text || {}, { action: 'Filled in green in GHL_Contacts (filled up), with the rule in its provenance columns; the original GHL_Contacts tab is unchanged.' }) : (c.text || {});
     const note = c.filled ? `<p class="wv-fillnote">✓ <b>Filled up.</b> These values are in <code>GHL_Contacts (filled up)</code> (green), with the rule in the provenance columns X–AB. The evidence below is the evidence they were validated on.</p>`
-      : c.added ? `<p class="wv-fillnote">+${n(c.added.rows.length)} contacts since the P001 reassessment (${Object.entries(c.added.from).map(([k, v]) => `${esc(k.toLowerCase())}: ${v}`).join(', ')}): their P001 values are no longer filled. Sheet rows ${esc(rangesTxt(c.added.rows_c))}. The filters below were evaluated before they joined.</p>` : '';
+      : c.added ? `<p class="wv-fillnote">+${n(c.added.rows.length)} contacts since the P001 values were removed (12 Dec): their UTM names lead here like any other contact's.${c.was !== c.id ? ` Was ${esc(c.was)} before the renumbering.` : ''} Sheet rows ${esc(rangesTxt(c.added.rows_c))}. The filters below were evaluated before they joined.</p>` : '';
     const P = c.passes || [];
     const isIndep = p => p.book === 'ghl' && p.dist && !p.rec;
     const ghlPasses = P.filter(p => p.book === 'ghl' && !isIndep(p));
@@ -256,31 +257,6 @@
     return `<div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Object named in the contacts' own fields</th><th>Created</th><th class="r">Contacts</th><th>Contacts created</th></tr></thead><tbody>
       ${c.later_objs.map(o => `<tr><td>${refHtml(o.ref)}</td><td class="nowrap">${esc(o.created)}</td><td class="r">${n(o.contacts)}</td><td class="small nowrap">${esc(o.first)} → ${esc(o.last)}</td></tr>`).join('')}</tbody></table></div>`;
   }
-  function progressHtml(R, col) {
-    const P = R.progress, outs = [...new Set(P.ghl.map(x => x[1]))].sort((a, b) => (a.startsWith('complete') ? 0 : 1) - (b.startsWith('complete') ? 0 : 1) || a.localeCompare(b));
-    const g = (c, o) => (P.ghl.find(x => x[0] === c && x[1] === o) || [0, 0, 0])[2];
-    const pdc = (cat, c) => (P.pd.by_class.find(x => x[0] === cat && x[1] === c) || [0, 0, 0])[2];
-    const tot = o => R.classes.reduce((s, x) => s + g(x[0], o), 0);
-    return `<details class="wv-sub" open><summary><b>P001 in the history: where its contacts stand, and what Pipedrive receives from them</b> <span class="muted">· GHL cluster → Pipedrive</span></summary>
-      <p class="small">P001 is no longer a separate mechanism. After the reassessment its contacts are judged like every other contact: confirmed ones are <i>complete</i>, the others sit in the same decision clusters as everyone else. The Pipedrive deals then receive whatever GHL holds today.</p>
-      <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>P001 class</th>${outs.map(o => `<th class="r">${esc(o)}</th>`).join('')}<th class="r">Contacts</th><th class="r">Filled Pipedrive deals (C)</th><th class="r">Deals still waiting (P)</th></tr></thead><tbody>
-      ${R.classes.map(([k, v]) => `<tr><td><span class="wv-lg ${col[k]}"></span> ${esc(k)}</td>${outs.map(o => `<td class="r">${g(k, o) ? n(g(k, o)) : '<span class="muted">–</span>'}</td>`).join('')}<td class="r"><b>${n(v)}</b></td><td class="r">${pdc('C', k) ? n(pdc('C', k)) : '<span class="muted">–</span>'}</td><td class="r">${pdc('P', k) ? n(pdc('P', k)) : '<span class="muted">–</span>'}</td></tr>`).join('')}
-      <tr><td><b>All P001 contacts</b></td>${outs.map(o => `<td class="r"><b>${n(tot(o))}</b></td>`).join('')}<td class="r"><b>${n(R.classes.reduce((s, x) => s + x[1], 0))}</b></td><td class="r"><b>${n(P.pd.via.C || 0)}</b></td><td class="r"><b>${n(P.pd.via.P || 0)}</b></td></tr></tbody></table></div>
-      <p class="small muted"><b>${n(P.pd.via.C || 0)}</b> of the ${n(P.pd.filled)} filled Pipedrive deals rest on a P001 value; the other ${n(P.pd.filled - (P.pd.via.C || 0))} come from rules that never used P001. Deals whose contact was “Manually validated (Pipedrive)” are not independent evidence for Pipedrive: the validation itself used those deals. They are filled because GHL and Meta contradict nothing, and they stay identifiable in the <code>ghl_value_sources</code> column (“8 P001 (reassessed)”).</p></details>`;
-  }
-  function p001ReHtml(R) {
-    const tot = R.classes.reduce((s, x) => s + x[1], 0);
-    const col = { 'Independently confirmed': 's-done', 'Partially confirmed': 's-validh', 'Manually validated (Pipedrive)': 's-valid', 'Partially confirmed, no Pipedrive support': 's-decide', Contradictory: 's-unres', Unresolved: 's-none' };
-    return `<div class="wv-p001"><p><b>Reassessment against the new GHL and Meta evidence.</b> Each P001 value was resolved again by the Meta-chain resolver. P001 values themselves were never used as evidence: the anchors are original or own-URL IDs only, and names are read in either role. Each level is <i>confirmed</i> (GHL + Meta single out the P001 object), <i>consistent</i> (it fits, but so do others) or <i>contradicted</i>. Pipedrive (deal ≤ 24 h after the contact) is used only where GHL and Meta cannot decide.</p>
-      ${bar(R.classes.map(([k, v]) => [v, col[k], `${k}: ${v}`]), tot, 'wide')}
-      <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Class</th><th class="r">Contacts</th><th class="r">Cells filled</th><th class="r">Pipedrive support</th><th>Filled</th></tr></thead><tbody>
-      ${R.classes.map(([k, v, cl, ps]) => `<tr><td><span class="wv-lg ${col[k]}"></span> ${esc(k)}</td><td class="r"><b>${n(v)}</b></td><td class="r">${n(cl)}</td><td class="r">${n(ps)}</td><td class="small">${esc({ 'Independently confirmed': 'all levels', 'Partially confirmed': 'all levels', 'Manually validated (Pipedrive)': 'all levels (your manual check + the deal)', 'Partially confirmed, no Pipedrive support': 'confirmed levels only', Contradictory: 'only confirmed levels above the contradiction', Unresolved: 'nothing' }[k] || '')}</td></tr>`).join('')}</tbody></table></div>
-      ${R.progress ? progressHtml(R, col) : ''}
-      <details class="wv-sub"><summary><b>Campaign · ad set · ad, per contact</b> <span class="muted">· ${R.patterns.length} patterns</span></summary><div class="tbl-wrap"><table class="tbl wv-sm"><tbody>${R.patterns.map(([l, k, v]) => `<tr><td class="small">${esc(l)}</td><td class="small">${esc(k)}</td><td class="r">${n(v)}</td></tr>`).join('')}</tbody></table></div></details>
-      <details class="wv-sub" open><summary><b>The ${R.rows.length} contacts not filled in full</b> <span class="muted">· contradictory, unresolved, partial without Pipedrive</span></summary><div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Row</th><th>Class</th><th>Created</th><th>utm_campaign (O)</th><th>utm_term (Q)</th><th>utm_content (P)</th><th>Levels</th><th>Filled</th><th>Why</th><th>Now</th></tr></thead><tbody>
-      ${R.rows.map(x => `<tr><td><b>${x.row}</b></td><td class="small">${esc(x.cls)}</td><td class="small nowrap">${esc(x.created)}</td><td class="small">${esc(x.camp)}</td><td class="small">${esc(x.term)}</td><td class="small">${esc(x.content)}</td><td class="small">${esc(x.levels)}</td><td class="small">${esc(x.filled)}</td><td class="small">${esc(x.why)}</td><td class="ws-cid">${esc(x.now)}</td></tr>`).join('')}</tbody></table></div>
-      <p class="small muted">Sheet rows of <code>GHL_Contacts</code>. “Now” = the decision that holds the contact, or <i>complete</i> when another back-tested rule completed it.</p></details></div>`;
-  }
   function h07Html() {
     const E = F.either;
     return `<ol class="wv-steps">
@@ -295,17 +271,9 @@
       ${step('What was written', `<p>Column V (and U where it was blank) of <code>GHL_Contacts (filled up)</code>, in green; provenance “9 ad name in either role · situation: evidence”. By evidence: ${E.by_ev.map(([k, v]) => `${esc(k)} <b>${n(v)}</b>`).join(' · ')}.</p>`)}
     </ol>`;
   }
-  function n23Html(d) {
-    return `<ol class="wv-steps">
-      ${step('Why these contacts are here', `<p>The P001 reassessment confirms these contacts’ campaign, but their own names contradict the P001 ad set and ad: <code>utm_term</code> and <code>utm_content</code> both carry the ad name, and the P001 ad set’s Meta name does not match. The campaign is filled; the ad set and ad stay blank unless you accept the P001 value.</p>`)}
-      ${step('The contacts', `<div class="tbl-wrap"><table class="tbl wv-smp"><thead><tr><th>Row</th><th>Created</th><th>utm_campaign (O)</th><th>utm_term (Q)</th><th>utm_content (P)</th><th>Levels</th><th>Why</th></tr></thead><tbody>${d.samples.map(x => `<tr><td><b>${x.row}</b></td><td class="small nowrap">${esc(x.created)}</td><td class="small">${esc(x.camp)}</td><td class="small">${esc(x.term)}</td><td class="small">${esc(x.content)}</td><td class="small">${esc(x.levels)}</td><td class="small">${esc(x.why)}</td></tr>`).join('')}</tbody></table></div>`)}
-      ${step('The P001 candidate', `<p>${d.cands.map(refHtml).join('<br>')}</p>`)}
-      ${step('Your choice', '<p>Keep blank (the safe default), or accept the P001 ad contact by contact after checking the deal.</p>')}
-    </ol>`;
-  }
   function p001Html(c) {
     const p = c.p001, tot = p.unique + p.several + p.excluded + p.other;
-    return (c.p001re ? p001ReHtml(c.p001re) + '<p class="small muted">Earlier re-check (12 Dec, standard reading):</p>' : '') + `<div class="wv-p001">${bar([[p.unique, 's-done', 'Only chain that fits: ' + p.unique], [p.several, 's-valid', 'Fits, other chains fit too: ' + p.several], [p.excluded + p.other, 's-unres', 'Contradicted: ' + (p.excluded + p.other)]], tot, 'wide')}
+    return `<div class="wv-p001">${bar([[p.unique, 's-done', 'Only chain that fits: ' + p.unique], [p.several, 's-valid', 'Fits, other chains fit too: ' + p.several], [p.excluded + p.other, 's-unres', 'Contradicted: ' + (p.excluded + p.other)]], tot, 'wide')}
       <p class="small"><span class="wv-lg s-done"></span> only chain that fits <b>${n(p.unique)}</b> · <span class="wv-lg s-valid"></span> consistent, other chains fit too <b>${n(p.several)}</b> · <span class="wv-lg s-unres"></span> contradicted <b>${n(p.excluded + p.other)}</b></p>
       <div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>P001 campaign name (column O)</th><th class="r">P001 contacts</th><th class="r">Campaign IDs seen with this name by independent contacts</th></tr></thead><tbody>
       ${p.names.map(([k, v, s]) => `<tr><td>${esc(k)}</td><td class="r">${n(v)}</td><td class="r ${s > 1 ? 'wv-miss' : ''}">${s == null ? '–' : n(s)}</td></tr>`).join('')}</tbody></table></div>

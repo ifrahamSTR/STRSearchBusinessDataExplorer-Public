@@ -53,7 +53,7 @@
     const steps = F ? [
       ['done', '10 Dec', 'fbclid extracted', `${n(W.completeness.fbclid.prior)} contacts`],
       ['done', '11 Dec', 'Deterministic IDs written', `${n(E.cells)} cells · ${n(E.contacts)} contacts, read back`],
-      ['done', '12 Dec', 'P001 reassessed · validated recoveries filled up', `${n(F.tabs.ghl.cells)} cells · ${n(F.tabs.ghl.contacts)} contacts in GHL_Contacts (filled up)`],
+      ['done', '12 Dec', 'Validated recoveries filled up (no P001 values)', `${n(F.tabs.ghl.cells)} cells · ${n(F.tabs.ghl.contacts)} contacts in GHL_Contacts (filled up)`],
       ['done', '12 Dec', 'Pipedrive filled up', `${n(F.tabs.pd.deals)} deals (complete or GHL as far as it goes) in Pipedrive_Deals (filled up)`],
       ['now', 'next', 'Your decisions · Pipedrive investigation', `${F.decisions.n} decisions · ${n(F.decisions.contacts)} contacts`]] : [
       ['done', '10 Dec', 'fbclid extracted', `${n(W.completeness.fbclid.prior)} contacts`],
@@ -161,30 +161,30 @@
     const meth = `<table class="tbl small"><thead><tr><th>Method</th><th>Evidence family (the weakest value of a record decides)</th><th>Confidence</th></tr></thead><tbody>${R.methods.map(([m, l, c]) => `<tr><th scope="row">${m}</th><td>${l}</td><td>${c}</td></tr>`).join('')}</tbody></table>`;
     const how = (col, pcol) => `<details class="wv-j"><summary><b>Reproduce it in the Google Sheet</b> <span class="small muted">— the regrouping is written in the filled-up tab, from column <code>${col}</code></span></summary><div class="wv-jb small">
       <p>Each record carries its group, completeness, confidence, method and campaign class in plain columns, so every count on this page is one formula away. Examples in a spare cell of the filled-up tab:</p>
-      <ul><li><code>=COUNTIF(${col}:${col},"${pcol ? 'A1' : 'K1'}*")</code> — ${pcol ? 'deals of group A1' : 'contacts of group K1'}</li>${pcol ? `<li><code>=COUNTIF(${pcol}:${pcol},"approved")</code> — deals in the default push scope (A1 + A2)</li><li><code>=FILTER(A:A,LEFT(${col}:${col},2)="A3")</code> — the deals held for the P001 confirmation</li>` : `<li><code>=COUNTIFS(${col}:${col},"K1*",AG:AG,"Launch OS")</code> — complete Launch OS contacts</li>`}</ul>
+      <ul><li><code>=COUNTIF(${col}:${col},"${pcol ? 'A1' : 'K1'}*")</code> — ${pcol ? 'deals of group A1' : 'contacts of group K1'}</li>${pcol ? `<li><code>=COUNTIF(${pcol}:${pcol},"approved")</code> — deals in the approved push scope (A1 + A2)</li><li><code>=FILTER(A:A,LEFT(${col}:${col},2)="A2")</code> — the approved deals resting on validated UTM names</li>` : `<li><code>=COUNTIFS(${col}:${col},"K1*",AG:AG,"Launch OS")</code> — complete Launch OS contacts</li>`}</ul>
       <p>The three notebooks compute these columns with the same code (<code>attribution_v3.py</code>), from the original tabs.</p></div></details>`;
     if (kind === 'ghl') {
       const rows = R.contacts.map(g => `<tr><th scope="row">${g.code}</th><td><b>${g.name}</b><div class="small muted">${g.def}</div></td><td class="r">${n(g['Launch OS'])}</td><td class="r">${n(g.Other)}</td><td class="r">${n(g.none)}</td><td class="r"><b>${n(g['Launch OS'] + g.Other + g.none)}</b></td></tr>`).join('');
       return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped contacts (12 Dec)</h2><span class="small muted">one group per contact, built from the evidence behind each value; the earlier lanes and decisions below are the history that led here</span></div>
         <div class="ws-two"><div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Group</th><th>Definition</th><th class="r">Launch OS</th><th class="r">Other campaign</th><th class="r">No campaign</th><th class="r">Contacts</th></tr></thead><tbody>${rows}</tbody></table></div>
-        <div class="tbl-wrap">${meth}<p class="small muted">Contacts with any value, by weakest method: ${R.contact_methods.map(([m, k]) => `${m} ${n(k)}`).join(' · ')}. P001 is judged level by level: a level that GHL + Meta IDs confirm is M4, a level only the manual P001 check singles out is M5.</p></div></div>${how('AC')}</section>`;
+        <div class="tbl-wrap">${meth}<p class="small muted">Contacts with any value, by weakest method: ${R.contact_methods.map(([m, k]) => `${m} ${n(k)}`).join(' · ')}. Every value comes from the contact's own IDs, its UTM names and the Meta lookups; no P001 value is used.</p></div></div>${how('AC')}</section>`;
     }
     const grows = R.groups.map(g => `<tr><th scope="row"><span class="ws-lg" style="background:${tone(g.code)}"></span> ${g.code}</th><td><b>${g.name}</b><div class="small muted">${g.def}</div></td><td>${g.push}</td><td class="r"><b>${n(g.deals)}</b></td><td class="r">${n(g.won)}</td><td class="small muted">${g.prev}</td></tr>`).join('');
     const total = R.groups.reduce((a, g) => a + g.deals, 0);
-    const camp = R.by_camp.map(r => `<tr><td>${esc(r.name)}</td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r">${n(r.A3)}</td><td class="r"><b>${n(r.deals)}</b></td></tr>`).join('');
-    const meths = R.by_method.map(r => `<tr><td>${r.m} ${r.label} <span class="muted">(${r.conf})</span></td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r">${n(r.A3)}</td></tr>`).join('');
+    const camp = R.by_camp.map(r => `<tr><td>${esc(r.name)}</td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r"><b>${n(r.deals)}</b></td></tr>`).join('');
+    const meths = R.by_method.map(r => `<tr><td>${r.m} ${r.label} <span class="muted">(${r.conf})</span></td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td></tr>`).join('');
     const bar = R.groups.filter(g => g.deals).map(g => `<span style="flex:${g.deals};background:${tone(g.code)}" title="${g.code} ${g.name}: ${n(g.deals)}">${g.deals > total / 25 ? g.code : ''}</span>`).join('');
     return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped deals and the approved push (12 Dec)</h2><span class="small muted">Carson: “push the Launch OS campaigns where ALL four IDs are present” · nothing pushed under this approval yet</span></div>
       ${R.pushed ? `<p class="small"><b>Already in Pipedrive:</b> ${n(R.pushed.deals)} deals (${n(R.pushed.values)} values) from the 11 Dec test push, all group ${Object.keys(R.pushed.groups).join(', ')}: correct values, but outside this approval (not Launch OS). The push notebook keeps them as done and needs a new test inside the approved scope.</p>` : ''}
       ${kpiHtml([
         { l: 'Meet the approval', v: n(A.deals), c: 'var(--l-done)', p: `Launch OS + Campaign, Ad Set, Ad and Click ID · ${n(4 * A.deals)} field values` },
-        { l: 'Default push scope (A1 + A2)', v: n(A.default), c: 'var(--l-done)', p: `${n(4 * A.default)} field values · every value has independent evidence` },
-        { l: 'Held: P001 only (A3)', v: n(A.a3), c: 'var(--l-decide)', p: 'a value rests only on the manual P001 check' },
+        { l: 'A1 · High', v: n(A.a1), c: 'var(--l-done)', p: 'direct IDs and Meta hierarchy only' },
+        { l: 'A2 · Medium', v: n(A.a2), c: 'var(--l-done)', p: 'at least one value from validated UTM names' },
         { l: 'Kept for a later approval (B)', v: n(R.groups.filter(g => g.code[0] === 'B').reduce((a, g) => a + g.deals, 0)), c: 'var(--l-valid)', p: 'other campaigns or partial attribution' }], 'k4')}
       <div class="ws-v3bar" role="img" aria-label="The ${n(total)} deals by group">${bar}</div>
       <div class="tbl-wrap"><table class="tbl ws-before-after"><thead><tr><th>Group</th><th>Definition</th><th>Push status</th><th class="r">Deals</th><th class="r">Won</th><th>Previous grouping</th></tr></thead><tbody>${grows}<tr><th></th><td><b>All deals of interest</b></td><td></td><td class="r"><b>${n(total)}</b></td><td></td><td></td></tr></tbody></table></div>
-      <div class="ws-two"><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Launch OS campaign</th><th class="r">A1</th><th class="r">A2</th><th class="r">A3</th><th class="r">Deals</th></tr></thead><tbody>${camp}</tbody></table></div>
-      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Weakest method</th><th class="r">A1</th><th class="r">A2</th><th class="r">A3</th></tr></thead><tbody>${meths}</tbody></table>${meth}</div></div>
+      <div class="ws-two"><div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Launch OS campaign</th><th class="r">A1</th><th class="r">A2</th><th class="r">Deals</th></tr></thead><tbody>${camp}</tbody></table></div>
+      <div class="tbl-wrap"><table class="tbl small"><thead><tr><th>Weakest method</th><th class="r">A1</th><th class="r">A2</th></tr></thead><tbody>${meths}</tbody></table>${meth}</div></div>
       <details class="wv-j"><summary><b>All four fields, other campaigns (B1)</b> <span class="small muted">— not covered by this approval, kept for a later one</span></summary><div class="wv-jb"><table class="tbl small"><tbody>${R.b1.map(([nm, k]) => `<tr><td>${esc(nm)}</td><td class="r">${n(k)}</td></tr>`).join('')}</tbody></table></div></details>
       ${how('DS', 'DT')}</section>`;
   }
@@ -272,7 +272,7 @@
   }
   const STEP_LABEL = { '4 fbclid': ['fbclid from the contact\'s own landing page / referrer', 'Ch 4'], '5 landing page IDs': ['Campaign / Ad Set / Ad IDs written in the landing page or UTM values', 'Ch 5'],
     '6 Meta parents': ['Parent IDs from the Meta hierarchy', 'Ch 6'], '6 corrections': ['Invalid IDs corrected (GHL workflow IDs)', 'Ch 6'],
-    '8 P001 (reassessed)': ['P001 values kept by the reassessment', 'Ch 8'], '8 ad names unique in a verified ad set': ['Ad names unique inside a verified ad set', 'Ch 8'],
+    '8 ad names unique in a verified ad set': ['Ad names unique inside a verified ad set', 'Ch 8'],
     '9 validated recovery': ['Validated recoveries (one Meta chain, back-tested evidence)', 'Ch 9'], '9 ad name in either role': ['Ad IDs from ad names read in either role', 'Ch 9'] };
   function drawMeth() {
     if (F) W.methods = F.steps.map(s => ({ label: (STEP_LABEL[s.step] || [s.step])[0], date: (STEP_LABEL[s.step] || [, ''])[1], cells: s.cells, contacts: s.contacts }));
@@ -290,11 +290,11 @@
     const st = [['10 Dec plan', WL.groups_10dec, `${WL.clusters_10dec} clusters · ${n(WL.groups_10dec)} fill groups`],
       ['11 Dec, after execution', RS.decisions_before, `${RS.decisions_before} decisions · ${n(RS.contacts_before)} contacts`],
       ['12 Dec, after the Meta reassessment', nd, `${nd} decisions · ${n(RS.contacts_after)} contacts <span class="muted">+ one OK for ${n(RS.fill_contacts)} deterministic contacts</span>`]];
-    if (F) st.push(['After the P001 reassessment (filled up)', F.decisions.n, `${F.decisions.n} decisions · ${n(F.decisions.contacts)} contacts <span class="muted">· the ${n(RS.fill_contacts)} validated contacts are filled up</span>`]);
+    if (F) st.push(['Filled up, P001 removed (12 Dec)', F.decisions.n, `${F.decisions.n} decisions · ${n(F.decisions.contacts)} contacts <span class="muted">· the ${n(F.validated.contacts)} validated contacts are filled up</span>`]);
     document.getElementById('wsLoad').innerHTML = `<div class="ws-load">${st.map(([t, v, x]) => `<div class="ws-lrow"><span class="small">${t}</span>${bars([[v, 'm']], WL.groups_10dec)}<span class="small">${x}</span></div>`).join('')}</div>`;
     const bt = R.backtest.filter(b => b.trusted && W.reassess.det_evidence[b.sig]);
     if (F) { document.getElementById('wsDet').innerHTML = `<div class="ws-detbox"><div><span class="ws-cat c-D">Validated recoveries · filled up</span>
-      <b>${n(F.validated.contacts)} contacts</b> resolve to exactly one Meta object with back-tested evidence (${n(RS.fill_levels.adset || 0)} Ad Set IDs, ${n(RS.fill_levels.campaign || 0)} Campaign IDs): they are filled in green in <code>GHL_Contacts (filled up)</code>. Further, <b>${n(F.either.filled)}</b> Ad IDs come from ad names read in either role (H07), and the P001 reassessment keeps values for ${n((F.steps.find(x => x.step.startsWith('8 P001')) || {}).contacts || 0)} of 1,047 P001 contacts, in full or in part (H06). What still needs you is below: ${F.decisions.n} decisions.</div></div>`; return; }
+      <b>${n(F.validated.contacts)} contacts</b> resolve to exactly one Meta object with back-tested evidence (${n(RS.fill_levels.adset || 0)} Ad Set IDs, ${n(RS.fill_levels.campaign || 0)} Campaign IDs): they are filled in green in <code>GHL_Contacts (filled up)</code>. Further, <b>${n(F.either.filled)}</b> Ad IDs come from ad names read in either role (H07). No P001 value is used: the contacts P001 had filled went through the same UTM rules as every other contact. What still needs you is below: ${F.decisions.n} decisions.</div></div>`; return; }
     document.getElementById('wsDet').innerHTML = `<div class="ws-detbox"><div><span class="ws-cat c-R">Deterministic · not written</span>
       <b>${n(RS.fill_contacts)} contacts</b> resolve to exactly one Meta object: ${n(RS.fill_levels.adset || 0)} Ad Set IDs and ${n(RS.fill_levels.campaign || 0)} Campaign IDs.
       ${RS.fill_levels.adset ? `Every ad set is one without a Meta name, pinned by the contact's verified campaign + its ad name + the ad set name that ≥ 2 other contacts showed next to that ad set ID (their IDs from the raw tab or their own URL).` : ''}
