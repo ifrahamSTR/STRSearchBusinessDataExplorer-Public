@@ -188,6 +188,38 @@
       <details class="wv-j"><summary><b>All four fields, other campaigns (B1)</b> <span class="small muted">— not covered by this approval, kept for a later one</span></summary><div class="wv-jb"><table class="tbl small"><tbody>${R.b1.map(([nm, k]) => `<tr><td>${esc(nm)}</td><td class="r">${n(k)}</td></tr>`).join('')}</tbody></table></div></details>
       ${how('DS', 'DT')}</section>`;
   }
+  /* ------------------------------------------------------------ 16 Dec: additional approval candidates on the live values (approval_candidates.py) */
+  function candHtml() {
+    const C = F.regroup && F.regroup.candidates; if (!C) return '';
+    const G = C.groups, by = k => G.find(g => g.code === k) || { deals: 0 }, M = C.manual, bt = C.backtest;
+    const pct = ([ok, bad]) => (100 * ok / Math.max(1, ok + bad)).toFixed(1) + '%';
+    const conf = o => Object.entries(o).map(([k, v]) => `${esc(k)} ${n(v)}`).join(' · ');
+    const rows = G.map(g => `<tr><th scope="row"><span class="ws-lg" style="background:var(--l-done)"></span> ${g.code}</th><td><b>${esc(g.name)}</b><div class="small muted">${esc(g.def)}</div></td><td class="small">${esc(g.from)}</td><td class="r"><b>${n(g.deals)}</b></td><td class="r">${n(g.won)}</td><td class="r">${n(g.contacts)}</td><td class="small">${conf(g.conf)}</td></tr>`).join('');
+    const tut = g => `<details class="wv-j"><summary><b>Validate ${g.code} yourself</b> <span class="small muted">— ${n(g.deals)} deals · exact filters and values to paste</span></summary><div class="wv-jb small">
+      <ol>${g.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+      ${g.camps && g.camps.length > 1 ? `<p class="muted">Campaigns: ${g.camps.map(([c, k]) => `${esc(c)} ${n(k)}`).join(' · ')}</p>` : ''}
+      ${g.pushed ? `<p>${n(g.pushed)} of these deals are already in Pipedrive from the 11 Dec test push (correct values).</p>` : ''}
+      ${g.list ? `<table class="tbl small"><thead><tr><th>Deal</th><th class="r">Pipedrive row</th><th>GHL row</th><th>Ad</th><th>Status</th><th>Source of the four IDs</th></tr></thead><tbody>${g.list.map(d => `<tr><td>${esc(d.deal)} ${copyBtn(d.deal, 'Copy deal ID')}</td><td class="r">${n(d.pd_row)}</td><td>${d.ghl.join(', ')}</td><td>${esc(d.ad)}</td><td>${d.won ? 'Won' : ''}</td><td class="muted">${esc(d.src)}</td></tr>`).join('')}</tbody></table>` : ''}</div></details>`;
+    const left = C.left.reduce((a, [, k]) => a + k, 0);
+    return `<section class="ws-sec ws-kpis" id="wsCand"><div class="ws-sech"><h2>Additional approval candidates (${esc(C.date)})</h2><span class="small muted">Carson: manual matching is fine when we are confident · no push until all four IDs are aligned and validated · nothing pushed, no manual fill overwritten</span></div>
+      ${kpiHtml([
+        { l: 'A3 · Launch OS copy campaign', v: n(by('A3').deals), c: 'var(--l-done)', p: 'all four IDs, direct IDs or Meta parents' },
+        { l: 'A4 · Other campaigns', v: n(by('A4').deals), c: 'var(--l-done)', p: 'all four IDs · outside the Launch OS scope' },
+        { l: 'A5 · Your manual fills', v: n(by('A5').deals), c: 'var(--l-done)', p: 'all four IDs, corroborated' },
+        { l: 'A1 on hold', v: n(C.hold.length), c: 'var(--l-decide)', p: 'GHL changed by hand after approval' }], 'k4')}
+      <div><p class="small"><b>The four rules, checked on today's Sheets</b> (GHL <code>S:V</code>, Pipedrive <code>BD:BH</code>, Meta Ads / Ad_Sets tabs):</p><ol class="small">
+        <li><b>Populated</b>: a click-ID-shaped fbclid and campaign, ad set and ad IDs that exist in Meta.</li>
+        <li><b>Distinct, correct hierarchy</b>: the ad's ad set and the ad set's campaign in Meta are the record's own IDs.</li>
+        <li><b>GHL = Pipedrive</b>: the proposed Pipedrive values equal the four values of the deal's GHL contact; every other contact of the deal that carries IDs agrees; no landing-page ID (utm_id, fbc_id, h_ad_id) contradicts.</li>
+        <li><b>Confident</b>: direct IDs or Meta parents (A3, most of A4), back-tested names (A4 Medium), or for manual fills the contact's own campaign and ad names, the ad set ID direct-ID contacts carry for that name, and an ad that existed when the contact was created. Names agree with the URL's ad ID on ${pct(bt.VIDEOS)} of VIDEOS contacts and ${pct(bt.other)} of others.</li></ol></div>
+      <div class="tbl-wrap"><table class="tbl ws-apc"><thead><tr><th>Group</th><th>Definition</th><th>From</th><th class="r">Deals</th><th class="r">Won</th><th class="r">GHL contacts</th><th>Confidence</th></tr></thead><tbody>${rows}</tbody></table></div>
+      ${G.map(tut).join('')}
+      <details class="wv-j"><summary><b>A1 on hold (${n(C.hold.length)})</b> <span class="small muted">— approved deals whose GHL contact was changed by hand after the approval</span></summary><div class="wv-jb small">
+        <p>GHL rows ${C.hold.map(h => h.ghl.join(', ')).join(' · ')}. The Pipedrive values (from the contact's own landing-page IDs) are unchanged and correct; the GHL cells now hold an ad set / ad that is not a Meta ID (a rounded or drag-filled number) or an ad that contradicts the contact's own <code>h_ad_id</code>. Restore the GHL cells, or keep these deals out of the push. ${C.hold[0] && C.hold[0].deal ? `Deals: ${C.hold.map(h => esc(h.deal)).join(', ')}.` : ''}</p></div></details>
+      <details class="wv-j"><summary><b>Your manual fills</b> <span class="small muted">— ${n(M.ghl_rows)} GHL contacts and ${n(M.pd_deals.length)} Pipedrive deal changed by hand since the 12 Dec write</span></summary><div class="wv-jb small">
+        <p>The GHL fills touch ${n(M.deals_touched)} deals; ${n(by('A5').list ? by('A5').list.filter(d => d.src.startsWith('GHL')).length : by('A5').deals - M.pd_deals.length)} of them qualify, plus the Pipedrive fill (A5). Not usable: ${Object.entries(M.ids_not_in_meta).map(([k, v]) => `${n(v)} ${k} IDs`).join(', ')} that do not exist in Meta: they step up by one from row to row (…798, …799, …800) — a fill-down series or a 17-digit ID pasted as a number; and ${n(M.url_contradictions)} contacts whose fill contradicts their own landing-page IDs. Paste IDs as plain text (Format › Number › Plain text) and do not drag-fill them.</p></div></details>
+      <details class="wv-j"><summary><b>Left for the LaunchOS team</b> <span class="small muted">— ${n(left)} deals still uncertain; their incomplete GHL contacts are on the GHL tab “For LaunchOS Team” (D2 deals have no GHL contact)</span></summary><div class="wv-jb"><table class="tbl small"><thead><tr><th>Group</th><th class="r">Deals</th><th class="r">Won</th></tr></thead><tbody>${C.left.map(([c, k, w]) => `<tr><td>${c}</td><td class="r">${n(k)}</td><td class="r">${n(w)}</td></tr>`).join('')}</tbody></table></div></details></section>`;
+  }
   const unm = { kind: 'all', status: 'all', q: '', shown: 50 };
   function unmHtml() {
     const U = F.unmatched;
@@ -397,7 +429,7 @@
     const Cn = (F ? F.pd.clusters : P.clusters).filter(c => c.cat === 'C').reduce((s, c) => s + c.deals, 0);
     const fun = F ? [['Deals of interest', F.pd.deals], ['A GHL contact has the e-mail', F.pd.matched], ['Filled up (complete, or GHL as far as it goes)', F.tabs.pd.deals], ['Complete from GHL', Cn]]
       : [['Deals of interest', S.deals], ['A GHL contact has the e-mail', S.matched], ['With Meta-advertising evidence', S.meta_ev], ['Complete from GHL today', Cn]];
-    el.innerHTML = `${F ? regroupHtml('pd') + pdKpis() : ''}<div id="wvPd"></div>
+    el.innerHTML = `${F ? regroupHtml('pd') + candHtml() + pdKpis() : ''}<div id="wvPd"></div>
       <section class="ws-sec wv-journey"><div class="ws-sech"><h2>How the GHL join reaches the deals</h2><span class="small muted">coverage, the join, the previous combinations · open any step</span></div>
       <details class="wv-j" open><summary><b>1 · The join funnel</b> <span class="small muted">— from ${n(S.deals)} deals to the ones GHL completes today</span></summary><div class="wv-jb">
         <div class="tbl-wrap"><table class="tbl wv-jt"><tbody>${fun.map(([l, v]) => `<tr><td>${l}</td><td class="wv-jbar"><span class="wv-bar"><i class="s-done" style="width:${(100 * v / S.deals).toFixed(2)}%" data-tip="${l}: ${n(v)}"></i></span></td><td class="r"><b>${n(v)}</b></td><td class="r small">${pc(v, S.deals)}</td></tr>`).join('')}</tbody></table></div>
