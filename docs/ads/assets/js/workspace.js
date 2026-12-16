@@ -170,30 +170,32 @@
         <div class="tbl-wrap">${meth}<p class="small muted">Contacts with any value, by weakest method: ${R.contact_methods.map(([m, k]) => `${m} ${n(k)}`).join(' · ')}. Every value comes from the contact's own IDs, its UTM names and the Meta lookups; no P001 value is used.</p></div></div>${how('AC')}</section>`;
     }
     /* 16 Dec re-check (candidates): current deals per group next to the 12 Dec ones; A3–A5 and the A1 holds extend the table */
-    const C = R.candidates, nowK = {}, nowW = {};
+    const C = R.candidates, nowK = {}, nowW = {}, PU = {};
+    if (C) (C.pushed || []).forEach(u => { PU[u.group] = u; });
     if (C) {
       const nh = C.hold.length; nowK.A1 = R.groups[0].deals - nh; nowW.A1 = R.groups[0].won; nowK.A2 = C.approved_clean - nowK.A1; nowW.A2 = R.groups[1].won; nowK.B1 = 0; nowW.B1 = 0;
       C.left.forEach(([c, k, w]) => { nowK[c] = k; nowW[c] = w; });
     }
     const rowsAll = C ? [R.groups[0], { code: 'A1 hold', name: 'A1, GHL edited after the push', def: 'pushed 12 Dec with the correct values; their GHL contact was changed by hand afterwards (restore the GHL cells)', push: 'pushed · GHL to fix', deals: 0, now: C.hold.length, wnow: 0, prev: 'A1' }, R.groups[1],
-      ...C.groups.map(g => ({ code: g.code, name: g.name, def: g.def, push: 'candidate · awaiting OK', deals: 0, now: g.deals, wnow: g.won, prev: g.from })),
+      ...C.groups.map(g => ({ code: g.code, name: g.name, def: g.def, push: PU[g.code] ? `pushed ${PU[g.code].date.slice(8).replace(/^0/, '')} Dec` : 'candidate · awaiting OK', deals: 0, now: g.deals, wnow: g.won, prev: g.from })),
       ...R.groups.slice(2)].map(g => g.now === undefined ? { ...g, now: nowK[g.code], wnow: nowW[g.code] } : g) : R.groups;
     const grows = rowsAll.map(g => `<tr><th scope="row"><span class="ws-lg" style="background:${tone(g.code)}"></span> ${g.code}</th><td><b>${esc(g.name)}</b><div class="small muted">${esc(g.def)}</div></td><td>${g.push}${C && g.code === 'B1' ? ' → A3 / A4' : ''}</td>${C ? `<td class="r muted">${g.deals ? n(g.deals) : '–'}</td><td class="r"><b>${n(g.now)}</b></td><td class="r">${n(g.wnow)}</td>` : `<td class="r"><b>${n(g.deals)}</b></td><td class="r">${n(g.won)}</td>`}<td class="small muted">${g.prev}</td></tr>`).join('');
     const total = R.groups.reduce((a, g) => a + g.deals, 0);
     const later = C ? C.left.filter(([c]) => c[0] === 'B').reduce((a, [, k]) => a + k, 0) : R.groups.filter(g => g.code[0] === 'B').reduce((a, g) => a + g.deals, 0);
     const candN = C ? C.groups.reduce((a, g) => a + g.deals, 0) : 0;
+    const pushedN = C ? Object.values(PU).reduce((a, u) => a + u.steps.reduce((b, [, k]) => b + k, 0), 0) : 0;
     const camp = R.by_camp.map(r => `<tr><td>${esc(r.name)}</td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td><td class="r"><b>${n(r.deals)}</b></td></tr>`).join('');
     const meths = R.by_method.map(r => `<tr><td>${r.m} ${r.label} <span class="muted">(${r.conf})</span></td><td class="r">${n(r.A1)}</td><td class="r">${n(r.A2)}</td></tr>`).join('');
     const cnt = g => C ? g.now : g.deals;
     const bar = rowsAll.filter(g => cnt(g)).map(g => `<span style="flex:${cnt(g)};background:${tone(g.code)}" title="${g.code} ${esc(g.name)}: ${n(cnt(g))}">${cnt(g) > total / 25 ? g.code : ''}</span>`).join('');
     return `<section class="ws-sec ws-kpis"><div class="ws-sech"><h2>Regrouped deals and the push (12 Dec${C ? `, re-checked ${C.date.slice(8).replace(/^0/, '')} Dec` : ''})</h2><span class="small muted">Carson: “push the Launch OS campaigns where ALL four IDs are present” · ${C ? 'A1 + A2 pushed to Pipedrive on 12 Dec (902 deals, every value read back) · counts are today’s Sheets, incl. the manual fills' : 'nothing pushed under this approval yet'}</span></div>
-      ${C ? `<p class="small"><b>Already in Pipedrive:</b> all ${n(A.deals)} A1 + A2 deals (pushed 12 Dec: a 5-deal test, then 200 and 697; ${n(4 * A.deals)} values, all verified), plus ${n(R.pushed.deals)} deals from the 11 Dec test (now in A4). Groups A3, A4 and A5 are pushed one at a time with the notebook <i>Pipedrive API Pushes (A3, A4, A5)</i>.</p>` : ''}${!C && R.pushed ? `<p class="small"><b>Already in Pipedrive:</b> ${n(R.pushed.deals)} deals (${n(R.pushed.values)} values) from the 11 Dec test push, all group ${Object.keys(R.pushed.groups).join(', ')}${C ? ' (now candidate group A4)' : ''}: correct values, but outside this approval (not Launch OS). The push notebook keeps them as done and needs a new test inside the approved scope.</p>` : ''}
+      ${C ? `<p class="small"><b>Already in Pipedrive:</b> all ${n(A.deals)} A1 + A2 deals (pushed 12 Dec: a 5-deal test, then 200 and 697; ${n(4 * A.deals)} values, all verified), plus ${n(R.pushed.deals)} deals from the 11 Dec test (now in A4)${Object.values(PU).map(u => `, and all ${n(u.steps.reduce((a, [, k]) => a + k, 0))} ${u.group} deals (pushed ${u.date.slice(8).replace(/^0/, '')} Dec: ${u.steps.map(([t, k]) => `${t === 'test' ? 'a 5-deal test' : 'then ' + n(k)}`).join(', ')}; ${n(u.steps.reduce((a, [, , v]) => a + v, 0))} values, all read back)`).join('')}. The other groups are pushed one at a time with the notebook <i>Pipedrive API Pushes (A3, A4, A5)</i>, each after its own 5-deal test.</p>` : ''}${!C && R.pushed ? `<p class="small"><b>Already in Pipedrive:</b> ${n(R.pushed.deals)} deals (${n(R.pushed.values)} values) from the 11 Dec test push, all group ${Object.keys(R.pushed.groups).join(', ')}${C ? ' (now candidate group A4)' : ''}: correct values, but outside this approval (not Launch OS). The push notebook keeps them as done and needs a new test inside the approved scope.</p>` : ''}
       ${kpiHtml([
         C ? { l: 'Pushed 12 Dec (A1 + A2)', v: n(A.deals), c: 'var(--l-done)', p: `${n(4 * A.deals)} values verified · ${n(C.approved_clean)} still match GHL, ${n(C.hold.length)} GHL edited since` }
           : { l: 'Meet the approval', v: n(A.deals), c: 'var(--l-done)', p: `Launch OS + Campaign, Ad Set, Ad and Click ID · ${n(4 * A.deals)} field values` },
         { l: 'A1 · High', v: n(C ? nowK.A1 : A.a1), c: 'var(--l-done)', p: 'direct IDs and Meta hierarchy only' },
         { l: 'A2 · Medium', v: n(C ? nowK.A2 : A.a2), c: 'var(--l-done)', p: 'at least one value from validated UTM names' },
-        C ? { l: 'New candidates (A3–A5)', v: n(candN), c: 'var(--l-done)', p: 'all four IDs validated · awaiting OK', go: 'wsCand', d: 'Details below ↓' } : null,
+        C ? { l: 'New candidates (A3–A5)', v: n(candN), c: 'var(--l-done)', p: `all four IDs validated · ${n(pushedN)} pushed (A3), ${n(candN - pushedN)} awaiting OK`, go: 'wsCand', d: 'Details below ↓' } : null,
         { l: 'Kept for a later approval (B)', v: n(later), c: 'var(--l-valid)', p: C ? 'B2 + B3: partial attribution' : 'other campaigns or partial attribution' }].filter(Boolean), C ? 'k5' : 'k4')}
       <div class="ws-v3bar" role="img" aria-label="The ${n(total)} deals by group">${bar}</div>
       <div class="tbl-wrap"><table class="tbl ws-before-after${C ? ' ws-apc' : ''}"><thead><tr><th>Group</th><th>Definition</th><th>Push status</th>${C ? '<th class="r">12 Dec</th><th class="r">Deals today</th><th class="r">Won</th>' : '<th class="r">Deals</th><th class="r">Won</th>'}<th>Previous grouping</th></tr></thead><tbody>${grows}<tr><th></th><td><b>All deals of interest</b></td><td></td>${C ? `<td class="r muted">${n(total)}</td>` : ''}<td class="r"><b>${n(total)}</b></td><td></td><td></td></tr></tbody></table></div>
@@ -215,9 +217,9 @@
       ${g.pushed ? `<p>${n(g.pushed)} of these deals are already in Pipedrive from the 11 Dec test push (correct values).</p>` : ''}
       ${g.list ? `<table class="tbl small"><thead><tr><th>Deal</th><th class="r">Pipedrive row</th><th>GHL row</th><th>Ad</th><th>Status</th><th>Source of the four IDs</th></tr></thead><tbody>${g.list.map(d => `<tr><td>${esc(d.deal)} ${copyBtn(d.deal, 'Copy deal ID')}</td><td class="r">${n(d.pd_row)}</td><td>${d.ghl.join(', ')}</td><td>${esc(d.ad)}</td><td>${d.won ? 'Won' : ''}</td><td class="muted">${esc(d.src)}</td></tr>`).join('')}</tbody></table>` : ''}</div></details>`;
     const left = C.left.reduce((a, [, k]) => a + k, 0);
-    return `<section class="ws-sec ws-kpis" id="wsCand"><div class="ws-sech"><h2>Additional approval candidates (${esc(C.date)})</h2><span class="small muted">Carson: manual matching is fine when we are confident · no push until all four IDs are aligned and validated · nothing pushed, no manual fill overwritten</span></div>
+    return `<section class="ws-sec ws-kpis" id="wsCand"><div class="ws-sech"><h2>Additional approval candidates (${esc(C.date)})</h2><span class="small muted">Carson: manual matching is fine when we are confident · no push until all four IDs are aligned and validated · ${(C.pushed || []).length ? (C.pushed || []).map(u => u.group + ' pushed ' + u.date.slice(8).replace(/^0/, '') + ' Dec').join(', ') + '; the rest not pushed' : 'nothing pushed'} · no manual fill overwritten</span></div>
       ${kpiHtml([
-        { l: 'A3 · Launch OS copy campaign', v: n(by('A3').deals), c: 'var(--l-done)', p: 'all four IDs, direct IDs or Meta parents' },
+        { l: 'A3 · Launch OS copy campaign', v: n(by('A3').deals), c: 'var(--l-done)', p: (C.pushed || []).some(u => u.group === 'A3') ? 'pushed 16 Dec · all values read back' : 'all four IDs, direct IDs or Meta parents' },
         { l: 'A4 · Other campaigns', v: n(by('A4').deals), c: 'var(--l-done)', p: 'all four IDs · outside the Launch OS scope' },
         { l: 'A5 · Your manual fills', v: n(by('A5').deals), c: 'var(--l-done)', p: 'all four IDs, corroborated' },
         { l: 'A1, GHL edited', v: n(C.hold.length), c: 'var(--l-decide)', p: 'pushed 12 Dec; GHL changed by hand since' }], 'k4')}
