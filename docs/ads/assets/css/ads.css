@@ -796,6 +796,7 @@ div.wv-lanebtn { cursor: default; }
 .ws-kpis { margin: 0 0 1.4rem; }
 .ws-kpis .kpis + .kpis { margin-top: .7rem; }
 .kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kpis.k5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kpi.kpi-go { cursor: pointer; }
 .kpi.kpi-go:hover, .kpi.kpi-go:focus-visible { border-color: var(--l-unres); outline: none; }
 .kpi.kpi-go .kd { color: var(--link); }
