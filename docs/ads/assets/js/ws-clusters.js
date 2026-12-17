@@ -27,9 +27,13 @@
     G.done = G.done.filter(c => c.id !== 'H06');                 // P001 is no longer part of the analysis (12 Dec)
     G.decisions.forEach(c => { const d = F.dec_map[c.id]; if (!d) return; c.was = c.id; c.id = d.id;     // decisions renumbered by size, as in the Sheet
       if (d.rows.length) { c.contacts += d.rows.length; c.rows_c = (c.rows_c || []).concat(d.rows_c); c.added = d; } });
+    (F.new_decisions || []).forEach(c => { c.fillHtml = () => n23Html(c); G.decisions.push(c); });                  // N23: 28 unresolved N04 contacts (18 Dec)
     G.decisions.sort((a, b) => a.id.localeCompare(b.id));
     G.done.push({ id: 'H07', lane: 'done', kind: 'done', date: 'filled up', label: 'Ad IDs from ad names inside the newly verified ad sets', contacts: F.either.filled,
       cells: { Ad: F.either.filled, 'Ad set': F.either.adsets }, rows_c: F.either.rows_c, fillHtml: () => h07Html() });
+    const MVd = F.regroup && F.regroup.candidates && F.regroup.candidates.mv;
+    if (MVd) G.done.push({ id: 'H08', lane: 'done', kind: 'done', date: '18 Dec', label: 'Campaign, ad set and ad from the manual name validation of N04 and N05', contacts: MVd.n,
+      cells: { Campaign: MVd.n, 'Ad set': MVd.n, Ad: MVd.n }, rows_c: MVd.rows_c, fillHtml: () => h08Html() });
   }
   const LVL = { campaign: 'Campaign', adset: 'Ad set', ad: 'Ad', '*': 'Per contact' };
   const IDCOL = { campaign: 'T', adset: 'U', ad: 'V' };
@@ -38,7 +42,7 @@
   const IDISH = new Set(['T', 'U', 'V']);
   const META_ID = { Campaigns: ['A'], Ad_Sets: ['A', 'E'], Ads: ['A', 'F', 'G'] };
   const ACT = { approve: 'Approve or reject', pick: 'Pick one candidate or leave blank', later: 'One switch: accept later visits or keep blank',
-    contra: 'Contact by contact, or keep blank', validated: 'Approve to write', done: 'Done', none: '—' };
+    contra: 'Contact by contact, or keep blank', manual: 'Investigate later · ad set and ad stay blank', validated: 'Approve to write', done: 'Done', none: '—' };
 
   /* ------------------------------------------------------------ choices: recorded in this browser only */
   const CH_LS = 'ads-ws-ghl-choices-v1';
@@ -256,6 +260,23 @@
   function laterHtml(c) {
     return `<div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Object named in the contacts' own fields</th><th>Created</th><th class="r">Contacts</th><th>Contacts created</th></tr></thead><tbody>
       ${c.later_objs.map(o => `<tr><td>${refHtml(o.ref)}</td><td class="nowrap">${esc(o.created)}</td><td class="r">${n(o.contacts)}</td><td class="small nowrap">${esc(o.first)} → ${esc(o.last)}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+  function h08Html() {
+    const M = F.regroup.candidates.mv;
+    return `<ol class="wv-steps">
+      ${step('How these were recovered', `<p>${esc(M.basis)}</p><p class="small muted">It is a name match, so it is as strong as the names are unique: the contact's campaign, ad set and ad name each pick exactly one Meta object, and the three form one branch of Meta's hierarchy. It is not a click-to-ad link, which is why the confidence is Medium and the method M3.</p>`)}
+      ${step('Outcome', `<div class="tbl-wrap"><table class="tbl wv-sm"><thead><tr><th>Decision</th><th>Campaign</th><th class="r">Deals</th><th class="r">Complete</th><th class="r">Unresolved → ${M.n23}</th></tr></thead><tbody>${M.decisions.map(d => `<tr><td><b>${d.id}</b></td><td class="small">${esc(d.name)}</td><td class="r">${n(d.deals)}</td><td class="r"><b>${n(d.complete)}</b></td><td class="r">${n(d.unresolved)}</td></tr>`).join('')}</tbody></table></div>`)}
+      ${step('What was written', `<p>${n(M.n)} contacts: columns T, U and V of <code>GHL_Contacts (filled up)</code>, provenance “9 manual name validation”, v3 group K1 (complete with click ID), confidence Medium, method M3. The same ${n(M.n)} deals in <code>Pipedrive_Deals (filled up)</code>: <code>BD:BH</code> and the provenance columns <code>DO:DX</code> (cluster C01). Nothing is pushed to Pipedrive: these deals are part of A4 and wait for your OK.</p>`)}
+      ${step('Sheet rows', `<p class="small muted">${n(rowsOf(M.rows_c).length)} rows ${C.copyBtn(rowsOf(M.rows_c).join(', '), 'Copy row numbers')}</p>`)}
+    </ol>`;
+  }
+  function n23Html(c) {
+    const M = F.regroup.candidates.mv, d = M.decisions.find(x => x.id === 'N04') || { name: '' };
+    return `<ol class="wv-steps">
+      ${step('Why these contacts are here', `<p>The ${n(c.contacts)} contacts belong to the 18 Dec manual name validation of <b>N04</b> (${esc(d.name)}). The campaign name they carry matches the Meta campaign, so the campaign ID is written (column <code>T</code> of <code>GHL_Contacts (filled up)</code>). No ad set / ad name pair could be matched to exactly one ad set and ad, so <code>U</code> and <code>V</code> stay blank, <code>open_decision</code> reads ${M.n23}, and their Pipedrive deals (cluster ${M.p_cluster}) carry no <code>BD:BH</code> values.</p>`)}
+      ${step('What is kept', `<p>The original evidence (UTM names, landing page, dates) and the confirmed campaign mapping are unchanged: nothing was removed. Blank ad set and ad are the safe default; no push is possible until they are recovered.</p>`)}
+      ${step('Next', `<p>Investigate later, for example with a full ad set export from the LaunchOS team or the contacts' original session URLs. Nothing to approve now.</p><p class="small muted">Sheet rows ${esc(rangesTxt(c.rows_c))} ${C.copyBtn(rowsOf(c.rows_c).join(', '), 'Copy row numbers')}</p>`)}
+    </ol>`;
   }
   function h07Html() {
     const E = F.either;
