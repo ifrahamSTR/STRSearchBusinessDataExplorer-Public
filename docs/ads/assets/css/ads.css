@@ -795,6 +795,7 @@ div.wv-lanebtn { cursor: default; }
 /* headline statistics (filled-up overlay) */
 .ws-kpis { margin: 0 0 1.4rem; }
 .ws-kpis .kpis + .kpis { margin-top: .7rem; }
+.kpis.k3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .kpis.k5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .kpi.kpi-go { cursor: pointer; }
@@ -805,6 +806,8 @@ div.wv-lanebtn { cursor: default; }
 .wsu-bar select { padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--ink); font: inherit; }
 .wsu td.nowrap { white-space: nowrap; }
 .wsu-wrap { max-height: 34rem; overflow: auto; }
+.wsu-match { margin: .5rem 0 .8rem; }
+.wsu-match .tbl-wrap { margin: .5rem 0; }
 .wsu thead th { position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .ws-before-after th, .ws-before-after td { white-space: nowrap; }
 .ws-before-after td.ws-pcell { min-width: 9rem; }
